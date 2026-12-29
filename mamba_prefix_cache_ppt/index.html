@@ -1,0 +1,623 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>从纯 Transformer 到混合 Mamba：Prefix Cache 架构演进与底层技术</title>
+  <link rel="stylesheet" href="./assets/styles.css" />
+</head>
+<body>
+  <div class="progress-track"><div id="progressFill" class="progress-fill"></div></div>
+  <nav id="dotNav" class="dot-nav" aria-label="幻灯片页码导航"></nav>
+
+  <main id="deck" class="deck">
+
+    <!-- ==================== SLIDE 01: 封面页 ==================== -->
+    <section class="slide" data-title="封面：架构演进全景">
+      <div class="slide-inner">
+        <div class="cover-hero">
+          <div class="eyebrow">技术分享 · 大模型推理引擎 &amp; Prefix Cache</div>
+          <h1 class="cover-title">
+            从纯 Transformer 到 <span class="grad">混合 Mamba</span><br/>
+            长上下文推理与 Prefix Cache 演进
+          </h1>
+          <p class="cover-sub">
+            以 <strong>Qwen3.5-9B</strong>（3:1 混合 Gated DeltaNet + Full-Attention）与 <strong>vLLM V1</strong> 实操为线索，完整拆解：
+            原始 Prefix Cache → 为何引入 Mamba → 遭遇的两难痛点 → 新方案与底层数据结构。
+          </p>
+
+          <div class="stage-grid">
+            <div class="stage-card">
+              <span class="num">PART 01 · Slide 02</span>
+              <span class="name">原始时代</span>
+              <span class="desc">纯 Transformer 下 128-token 链式哈希，任意块截断复用</span>
+            </div>
+            <div class="stage-card">
+              <span class="num">PART 02 · Slide 03–04</span>
+              <span class="name">引入 Mamba</span>
+              <span class="desc">破局 O(N²) 算力与 O(N) 显存爆炸，75% 层改为固定状态递推</span>
+            </div>
+            <div class="stage-card">
+              <span class="num">PART 03 · Slide 05–08</span>
+              <span class="name">痛点与新方案</span>
+              <span class="desc">128→640 页对齐、双组查表取 min、分叉点补写与 p+2 封口</span>
+            </div>
+            <div class="stage-card">
+              <span class="num">PART 04 · Slide 09–12</span>
+              <span class="name">底层技术全景</span>
+              <span class="desc">BlockPool 共指对象地址、O(1) LRU、多副本字典与 CPU/GPU 解耦</span>
+            </div>
+          </div>
+
+          <div style="display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:12px; padding-top:8px; border-top:1px solid var(--border-soft); font-size:12.5px; color:var(--text-muted);">
+            <span>操作提示：滚轮 / 方向键 <code class="mono">↑↓←→</code> / 空格 翻页 · <code class="mono">M</code> 纵横切换 · <code class="mono">T</code> 深浅主题 · <code class="mono">F</code> 全屏</span>
+            <span class="pill blue">100% 离线可播放 · 含 6 张独立矢量 SVG</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== SLIDE 02: 原始时代 ==================== -->
+    <section class="slide" data-title="原始纯 Transformer Prefix Cache">
+      <div class="slide-inner">
+        <div class="slide-header">
+          <div>
+            <div class="slide-kicker">Part 01 · Baseline</div>
+            <h2 class="slide-title">原始时代：只有 Transformer 的 Prefix Cache</h2>
+          </div>
+          <span class="slide-tag">block_size = 128</span>
+        </div>
+
+        <div class="diagram-box">
+          <img src="./assets/diagrams/01_transformer_prefix_cache.svg" alt="纯 Transformer 单组 KV Cache 链式哈希示意图" />
+        </div>
+
+        <div class="grid-3">
+          <div class="card">
+            <h3><span class="pill blue">结构单一</span> Full-Attention 在哪？</h3>
+            <p>每个 Decoder Layer 包含 <strong>Token Mixer + FFN/MLP</strong>。纯 Transformer（Qwen2.5 / Llama 3）<strong>100% 层</strong>的 Token Mixer 都是 Full-Attention。</p>
+          </div>
+          <div class="card">
+            <h3><span class="pill green">链式哈希</span> 为什么不能单块哈希？</h3>
+            <p>按 128 token 切块计算 <code class="mono">Hᵢ = Hash(Hᵢ₋₁, Bᵢ)</code>。任一前序 token 或 <code class="mono">cache_salt</code> 改变都会导致后续指纹雪崩，确保前缀严格一致。</p>
+          </div>
+          <div class="card">
+            <h3><span class="pill amber">天然优势</span> 任意边界截断复用</h3>
+            <p>推理本身就必须把每块 K/V 留在显存里。新请求只需<strong>正序查表遇到首个 Miss 即停</strong>，无需担心中间历史快照缺失。</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== SLIDE 03: 为什么产生 Mamba ==================== -->
+    <section class="slide" data-title="为什么会产生 Mamba？">
+      <div class="slide-inner">
+        <div class="slide-header">
+          <div>
+            <div class="slide-kicker">Part 02 · Motivation</div>
+            <h2 class="slide-title">为什么会产生 Mamba？长上下文两座大山</h2>
+          </div>
+          <span class="slide-tag">3:1 Hybrid Architecture</span>
+        </div>
+
+        <div class="diagram-box compact">
+          <img src="./assets/diagrams/02_hybrid_3to1_arch.svg" alt="纯 Transformer 与 3:1 混合 Mamba 架构对比" />
+        </div>
+
+        <div class="grid-2">
+          <div class="card">
+            <h3><span class="pill red">痛点</span> 纯 Transformer 长文本瓶颈</h3>
+            <ul class="clean-list red">
+              <li><strong>计算平方爆炸 O(N²)：</strong>上下文拉长 10 倍，每个 token 与历史两两算注意力，Prefill 计算量暴涨 100 倍。</li>
+              <li><strong>显存线性爆炸 O(N)：</strong>KV Cache 随长度与并发线性膨胀，Decode 每吐 1 字都要从 HBM 搬运全部历史 KV。</li>
+            </ul>
+          </div>
+          <div class="card">
+            <h3><span class="pill green">解法</span> 3:1 混合架构（Qwen3.5 / Kimi Linear）</h3>
+            <ul class="clean-list green">
+              <li><strong>75% 层换成 Mamba / GDN / KDA：</strong>用固定大小递推状态矩阵 <code class="mono">S</code> 取代变长 KV，Prefill 降至 <strong>O(N)</strong>、状态显存降至 <strong>O(1)</strong>。</li>
+              <li><strong>保留 25% 周期性 Full-Attention：</strong>专攻长距离精确检索、逐字回溯与复杂推理（FFN/MLP 全层保留）。</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== SLIDE 04: 计算原理对比 + 滑块 ==================== -->
+    <section class="slide" data-title="Full-Attention vs Mamba 计算对比">
+      <div class="slide-inner">
+        <div class="slide-header">
+          <div>
+            <div class="slide-kicker">Part 02 · Core Math</div>
+            <h2 class="slide-title">核心计算差异：两两加权 vs 门控递推压缩</h2>
+          </div>
+          <span class="slide-tag">O(N²) vs O(N)</span>
+        </div>
+
+        <div class="diagram-box compact">
+          <img src="./assets/diagrams/03_attn_vs_mamba_compute.svg" alt="Full-Attention 与 Mamba 计算原理对比" />
+        </div>
+
+        <!-- Interactive Scaling Slider -->
+        <div class="widget-panel">
+          <div class="widget-head">
+            <span class="widget-title">交互模拟：上下文长度拉长，算力与显存差距有多大？（基于 Qwen3.5-9B 规模估算）</span>
+            <div class="slider-row">
+              <input id="ctxSlider" type="range" min="4" max="128" step="4" value="64" />
+              <span id="ctxVal" class="pill blue mono">64K tokens</span>
+            </div>
+          </div>
+          <div class="grid-2" style="gap:18px;">
+            <div>
+              <div class="bar-row">
+                <span>纯 32L Attention 算力</span>
+                <div class="bar-track"><div id="attnFlopsBar" class="bar-fill red"></div></div>
+                <span id="attnFlopsTxt" class="mono">—</span>
+              </div>
+              <div class="bar-row">
+                <span>3:1 混合 Mamba 算力</span>
+                <div class="bar-track"><div id="hybridFlopsBar" class="bar-fill green"></div></div>
+                <span id="hybridFlopsTxt" class="mono">—</span>
+              </div>
+            </div>
+            <div>
+              <div class="bar-row">
+                <span>纯 32L KV Cache 显存</span>
+                <div class="bar-track"><div id="attnKvBar" class="bar-fill amber"></div></div>
+                <span id="attnKvTxt" class="mono">—</span>
+              </div>
+              <div class="bar-row">
+                <span>混合 8L KV + 1×状态</span>
+                <div class="bar-track"><div id="hybridKvBar" class="bar-fill blue"></div></div>
+                <span id="hybridKvTxt" class="mono">—</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="callout">
+          <strong>直觉理解：</strong>Full-Attention 的 <code class="mono">p₁v₁ + p₂v₂ + … + p₁₀₀₀₀₀v₁₀₀₀₀₀</code> 是把 10 万个历史对象按相关性权重全部相加；Mamba 的 <code class="mono">Aₜ, Bₜ, Cₜ</code> 由当前输入 <code class="mono">xₜ</code> 实时投影出来，分别充当“<strong>忘掉多少旧记忆、写入多少新信息、读出哪些状态</strong>”。
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== SLIDE 05: 引入 Mamba 后的新痛点 ==================== -->
+    <section class="slide" data-title="新痛点：Prefix Cache 两难死结">
+      <div class="slide-inner">
+        <div class="slide-header">
+          <div>
+            <div class="slide-kicker">Part 03 · New Conflict</div>
+            <h2 class="slide-title">引入 Mamba 后的新痛点：Prefix Cache 陷入两难</h2>
+          </div>
+          <span class="slide-tag">State Cannot Rollback</span>
+        </div>
+
+        <div class="stat-row">
+          <div class="stat-card">
+            <div class="stat-label">单层 Mamba 状态体积</div>
+            <div class="stat-val" style="color:var(--green);">2.05 MB</div>
+            <div class="stat-sub">ssm 2,048 KB + conv 48 KB</div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-label">全模型 24 层单份快照</div>
+            <div class="stat-val" style="color:var(--amber);">49.1 MB</div>
+            <div class="stat-sub">统一页池占 60 MB（≈1,572 tok KV）</div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-label">64K 每块全存 Mamba 快照</div>
+            <div class="stat-val" style="color:var(--red);">5.0 GB</div>
+            <div class="stat-sub">102 份 × 49.1 MB，反超 KV 2.5×!</div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-label">若仅存末尾块遇到分叉</div>
+            <div class="stat-val" style="color:var(--red);">0% 命中</div>
+            <div class="stat-sub">100 条共享前缀请求条条重算</div>
+          </div>
+        </div>
+
+        <div class="grid-2">
+          <div class="card">
+            <h3><span class="pill red">痛点一</span> 原地覆盖，数学上不可倒推</h3>
+            <ul class="clean-list red">
+              <li>Mamba 推理时在同一个状态矩阵上滚动覆盖：<code class="mono">S₆₄₀ → S₁₂₈₀ → S₁₉₂₀ → S₂₅₆₀</code>。</li>
+              <li>一旦算到 2560，中间的 <strong><code class="mono">S₁₉₂₀</code> 就被覆盖消失</strong>，且混入了后缀 token，无法从 <code class="mono">S₂₅₆₀</code> 减回去。</li>
+              <li>因此不像 Attention KV 那样可以随便在任意历史块边界截断复用。</li>
+            </ul>
+          </div>
+          <div class="card">
+            <h3><span class="pill amber">痛点二</span> “全存爆显存” vs “不存废缓存”</h3>
+            <ul class="clean-list amber">
+              <li><strong>方案 A（每 640 token 全存快照）：</strong>64K 单请求吃 5 GB Mamba 快照（比 8 层 KV 的 2 GB 还大 2.5 倍），并发 10 条直接 <strong>50 GB OOM</strong>，违背省显存初衷！</li>
+              <li><strong>方案 B（仅在末尾完整块存 1 份）：</strong>100 个用户共享 1920 System Prompt、问题不同时，快照全混入各用户问题，<strong>命中率彻底归零</strong>。</li>
+            </ul>
+          </div>
+        </div>
+
+        <div class="callout amber">
+          <strong>实测印证：</strong>此前 Qwen3.5-9B 使用 3200 全长 warmup，Mamba 只在末尾 <strong>2560</strong> 存了快照；正式请求在 <strong>1920</strong> 分叉时第 1 条触发 Miss（4 条总命中率 45.01% 而非理论 60.00%）。
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== SLIDE 06: 新方案 1 - 页对齐 128->640 ==================== -->
+    <section class="slide" data-title="新方案 1：统一页对齐 128→640">
+      <div class="slide-inner">
+        <div class="slide-header">
+          <div>
+            <div class="slide-kicker">Part 03 · Solution 1</div>
+            <h2 class="slide-title">新方案 1：统一显存页对齐（128 → 640）</h2>
+          </div>
+          <span class="slide-tag">Unified BlockPool</span>
+        </div>
+
+        <div class="diagram-box">
+          <img src="./assets/diagrams/04_page_align_640.svg" alt="Qwen3.5-9B 单层物理页 128 到 640 对齐图" />
+        </div>
+
+        <div class="grid-3">
+          <div class="card">
+            <h3><span class="pill blue">共用页池</span> 为何必须对齐？</h3>
+            <p>vLLM V1 让 Full-Attention 和 Mamba <strong>共用同一个显存池</strong>，释放后可互相借用避免静态切分浪费，前提是单层物理页字节数一致。</p>
+          </div>
+          <div class="card">
+            <h3><span class="pill amber">128 的角色</span> 只是启动步长基准</h3>
+            <p>单层 512 tok KV = 2,048 KB，刚好差 <code class="mono">conv_state</code> 的 <strong>48 KB</strong>；以 128 为步长再加一步即 <strong>640 tok = 2,560 KB</strong>。运行时不再跟 128 有任何关系。</p>
+          </div>
+          <div class="card">
+            <h3><span class="pill green">真实影响</span> 命中粒度变为 640</h3>
+            <p>混合模型里 Full-Attention 实际存储、链式哈希和命中数<strong>全按 640 整块算</strong>；压测配置 <code class="mono">tokenizer.block_size</code> 也必须设为 640。</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== SLIDE 07: 新方案 2 - 雷达 + min + 分叉点补写 ==================== -->
+    <section class="slide" data-title="新方案 2：雷达 + min() + 分叉点补写">
+      <div class="slide-inner">
+        <div class="slide-header">
+          <div>
+            <div class="slide-kicker">Part 03 · Solution 2</div>
+            <h2 class="slide-title">新方案 2：异构查表 + 木桶短板 min() + 分叉点动态补写</h2>
+          </div>
+          <span class="slide-tag">hit_diverged=True</span>
+        </div>
+
+        <div class="diagram-box compact">
+          <img src="./assets/diagrams/05_fork_radar_min.svg" alt="Full-Attention 雷达与 Mamba 倒序查表及分叉点补写图" />
+        </div>
+
+        <!-- Interactive 100 Requests Fork Simulator -->
+        <div class="widget-panel">
+          <div class="widget-head">
+            <span class="widget-title">交互对比：100 条请求共享 1,920-token System Prompt，各自问题不同</span>
+            <div class="seg-btn-group">
+              <button id="forkNoBtn" class="seg-btn">无分叉点补写（纯新开重算）</button>
+              <button id="forkYesBtn" class="seg-btn active">有分叉点动态补写（vLLM 现行）</button>
+            </div>
+          </div>
+          <div class="grid-2" style="gap:16px; align-items:center;">
+            <div>
+              <div class="bar-row">
+                <span>请求命中率</span>
+                <div class="bar-track"><div id="simHitBar" class="bar-fill green"></div></div>
+                <span id="simHitTxt" class="mono">—</span>
+              </div>
+              <div class="bar-row">
+                <span>重复 Prefill 计算量</span>
+                <div class="bar-track"><div id="simComputeBar" class="bar-fill green"></div></div>
+                <span id="simComputeTxt" class="mono">—</span>
+              </div>
+            </div>
+            <div class="card-soft" style="font-size:12.5px; line-height:1.5;">
+              <div id="simExplain"></div>
+              <div style="margin-top:5px; color:var(--text-muted);">显存代价：<span id="simMemTxt" class="mono"></span></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="callout green">
+          <strong>为什么不能只查 Mamba？</strong>① Full-Attention 全量哈希表是 Mamba 稀疏快照的<strong>“共享前缀雷达”</strong>，不查它就永远找不到 1920 分叉点；② 两组各自拿回物理页 ID；③ 取 <code class="mono">min(L_attn, L_mamba)</code> 防止局部 LRU 淘汰时读错状态。
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== SLIDE 08: 多级分叉、哈希开销与 p+2 ==================== -->
+    <section class="slide" data-title="多级分叉、哈希开销与 p+2 封口">
+      <div class="slide-inner">
+        <div class="slide-header">
+          <div>
+            <div class="slide-kicker">Part 03 · Deep Dive</div>
+            <h2 class="slide-title">多级分叉维护、链式哈希开销与 p + 2 封口规律</h2>
+          </div>
+          <span class="slide-tag">Staircase &amp; p + 2</span>
+        </div>
+
+        <div class="grid-3">
+          <div class="card">
+            <h3><span class="pill blue">无独立树结构</span> 多级分叉怎么存？</h3>
+            <ul class="clean-list">
+              <li>系统<strong>没有</strong>额外维护一棵“分叉树”，每个分叉点只是 <code class="mono">mamba_table</code> 里新增的一行 <code class="mono">H_fork → 页ID</code>。</li>
+              <li><strong>向后嵌套分叉（如 3840）：</strong><code class="mono">L_attn=3840, L_mamba=1920</code> → 直接从 <code class="mono">S₁₉₂₀</code> 接力算到 3840，<strong>不必从 0 重算</strong>！</li>
+              <li><strong>向前分叉（如 640）：</strong>因无法倒推，重算并在 640 补写 <code class="mono">H0 → 新页</code>，旧快照原地保留。</li>
+            </ul>
+          </div>
+
+          <div class="card">
+            <h3><span class="pill green">开销极低</span> 链式哈希算力大吗？</h3>
+            <ul class="clean-list green">
+              <li>哈希算的是<strong>整数 token_id</strong>，不是庞大的浮点张量。</li>
+              <li>3,200 token（5 块 × 640）仅约 <strong>12~25 KB</strong>，CPU 用 <code class="mono">xxhash</code> 耗时 <strong>&lt; 0.01 ms</strong>（<code class="mono">sha256</code> 亦 &lt; 0.05 ms）。</li>
+              <li>相比 GPU Prefill 的 50~300 ms 几乎为零；且块从 128 变 640 后，Python 查表次数反而少了 <strong>5 倍</strong>。</li>
+            </ul>
+          </div>
+
+          <div class="card">
+            <h3><span class="pill amber">压测关键</span> 为什么是 p + 2？</h3>
+            <ul class="clean-list amber">
+              <li>总长刚好 <strong>5120（8×640）</strong>时，快照只能落在 <strong>4480 (H6)</strong> 而非 5120！</li>
+              <li><strong>原因 1：</strong>vLLM 至少留最后 1 token 算 logits，末块处于活跃态不封口。</li>
+              <li><strong>原因 2：</strong>PD 分离 P 节点还会做 <code class="mono">prompt_len - 1</code> 截断。</li>
+              <li><strong>解法：</strong>warmup 统一用 <strong><code class="mono">p + 2</code>（如 5122）</strong>，穿过双重 <code class="mono">-1</code> 稳稳封口。</li>
+            </ul>
+          </div>
+        </div>
+
+        <div class="card">
+          <h3><span class="pill purple">边界速查</span> 同样都是前 2560 token，第三条请求进来命中多少？</h3>
+          <div class="grid-2" style="margin-top:8px;">
+            <div class="card-soft">
+              <strong style="color:var(--green);">情况 A：总长 ≥ 2561 token</strong>
+              <p>扣掉末 token 后完整覆盖第 4 块 <code class="mono">B3' (2560)</code>，从 <code class="mono">H3'</code> 倒序查一次命中 <strong>2560</strong>，直接跳过前 4 块。</p>
+            </div>
+            <div class="card-soft">
+              <strong style="color:var(--amber);">情况 B：总长刚好 2560 token</strong>
+              <p>触发“至少留 1 token 算输出”规则，最大允许匹配退回 <strong>1920 (H2)</strong>，命中分叉快照 <code class="mono">S₁₉₂₀</code>，重算最后 1 块。</p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== SLIDE 09: 底层技术 1 - 哈希绑定与并发撞车 ==================== -->
+    <section class="slide" data-title="底层技术 1：链式哈希与并发撞车">
+      <div class="slide-inner">
+        <div class="slide-header">
+          <div>
+            <div class="slide-kicker">Part 04 · Internals 1</div>
+            <h2 class="slide-title">底层技术 1：状态矩阵如何绑定链式哈希 &amp; 并发撞车</h2>
+          </div>
+          <span class="slide-tag">BlockHashToBlockMap</span>
+        </div>
+
+        <div class="grid-2">
+          <div class="card">
+            <h3><span class="pill blue">核心原则</span> 哈希算“输入历史”，不算“矩阵”</h3>
+            <p style="margin-bottom:8px;">模型权重固定时，相同前 1920 个 token 算出的 <code class="mono">S₁₉₂₀</code> 必然一致，因此用历史 token 链式指纹当 Key，显存页编号当 Value：</p>
+            <div class="code-box">H0 = Hash(NONE, B0, cache_salt)
+H1 = Hash(H0,   B1, None)
+H2 = Hash(H1,   B2, None)  # 前 1920 token 唯一指纹
+
+# 两张逻辑隔离的命名空间（共用同一张哈希字典）
+attn_table[(0, H2)]  = Block #12   # Attention KV 页
+mamba_table[(1, H2)] = Block #99   # S_1920 只读快照</div>
+            <p style="margin-top:8px;">算到分叉点 1920 是<strong>CPU 调度器开算前就贴好的“临时便签”</strong>，算过该点落盘后便签即销毁，长期只留哈希表记录。</p>
+          </div>
+
+          <div class="card">
+            <h3><span class="pill amber">冲突设计</span> 同长度的两类场景怎么处理？</h3>
+            <div style="display:flex; flex-direction:column; gap:10px; margin-top:6px;">
+              <div class="card-soft">
+                <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:4px;">
+                  <strong>场景 A：长度相同（1920），内容不同</strong>
+                  <span class="pill green">天然无冲突</span>
+                </div>
+                <p>Key 是链式内容指纹而非长度：<code class="mono">H2_A = 0x8f3a → #11</code> 与 <code class="mono">H2_B = 0x1c7e → #12</code> 互不覆盖、和平共存。</p>
+              </div>
+              <div class="card-soft">
+                <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:4px;">
+                  <strong>场景 B：长度与内容全相同（并发冷启动撞车）</strong>
+                  <span class="pill purple">多副本字典</span>
+                </div>
+                <p>同 Batch 内两条请求同时未命中并各自写入 <code class="mono">H2_C</code> 时，绝不覆盖活跃块！Value 自动升级为字典 <code class="mono">{#13: Block#13, #11: Block#11}</code>，防止孤儿泄漏。</p>
+                <p style="margin-top:4px;">后续新请求取首副本 <code class="mono">#13</code> 持续保热，冗余副本 <code class="mono">#11</code> 随 LRU 自然回收完成去重。</p>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="callout">
+          <strong>显存容量直觉：</strong>以 Qwen3.5-9B（权重 ~18 GB）跑在 64 GB 卡、<code class="mono">--gpu-memory-utilization 0.9</code> 为例，剩余约 35 GB 给统一缓存池，按单层 2.5 MB 切分约 <strong>14,000 个单层页</strong>；CPU 侧 <code class="mono">BlockPool</code> 仅存轻量对象与指针，占用仅几 MB ~ 几十 MB。
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== SLIDE 10: 底层技术 2 - BlockPool 全链路 + 交互 ==================== -->
+    <section class="slide" data-title="底层技术 2：BlockPool 与 GPU 数据面">
+      <div class="slide-inner">
+        <div class="slide-header">
+          <div>
+            <div class="slide-kicker">Part 04 · Internals 2</div>
+            <h2 class="slide-title">底层技术 2：Map → 双向链表 → GPU 显存全链路 O(1)</h2>
+          </div>
+          <span class="slide-tag">Control vs Data Plane</span>
+        </div>
+
+        <div class="diagram-box compact">
+          <img src="./assets/diagrams/06_blockpool_cpu_gpu.svg" alt="BlockPool 控制面与 GPU 数据面解耦图" />
+        </div>
+
+        <!-- Interactive 6-Step Stepper -->
+        <div class="widget-panel">
+          <div class="widget-head">
+            <span class="widget-title">交互演练：请求 3 命中 <code class="mono">H2</code>，走完 Map → 链表 → GPU 物理显存 6 步</span>
+            <div class="seg-btn-group">
+              <button class="seg-btn active" data-bstep="0">1. 定界</button>
+              <button class="seg-btn" data-bstep="1">2. 查Map</button>
+              <button class="seg-btn" data-bstep="2">3. 摘链表</button>
+              <button class="seg-btn" data-bstep="3">4. 传下标</button>
+              <button class="seg-btn" data-bstep="4">5. HBM拷贝</button>
+              <button class="seg-btn" data-bstep="5">6. 归还TAIL</button>
+            </div>
+          </div>
+          <div class="step-detail-box">
+            <div class="step-col">
+              <h4>① hash_map（按内容找地址）</h4>
+              <p id="bstepMap"></p>
+            </div>
+            <div class="step-col amber">
+              <h4>② free_queue（按冷热排队）</h4>
+              <p id="bstepQueue"></p>
+            </div>
+            <div class="step-col green">
+              <h4>③ GPU HBM 数组（存真状态）</h4>
+              <p id="bstepGpu"></p>
+            </div>
+          </div>
+          <div id="bstepSummary" class="callout green" style="margin-top:10px; font-size:12.5px; padding:8px 12px;"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== SLIDE 11: 全景对比总结 ==================== -->
+    <section class="slide" data-title="全景对比：Transformer vs 混合 Mamba">
+      <div class="slide-inner">
+        <div class="slide-header">
+          <div>
+            <div class="slide-kicker">Summary · Comparison</div>
+            <h2 class="slide-title">全景对比：纯 Transformer vs 混合 Mamba（Qwen3.5）</h2>
+          </div>
+          <span class="slide-tag">8 Dimensions</span>
+        </div>
+
+        <table class="cmp-table">
+          <thead>
+            <tr>
+              <th style="width:16%;">对比维度</th>
+              <th style="width:40%;">纯 Transformer（Qwen2.5 / Llama 3）</th>
+              <th style="width:44%;">混合 Mamba（Qwen3.5-9B + vLLM V1）</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>Token Mixer 结构</td>
+              <td>100% 层均为 Full-Attention（+ FFN/MLP）</td>
+              <td><strong>75% 层为 Mamba / GDN</strong> + 25% 周期性 Full-Attention</td>
+            </tr>
+            <tr>
+              <td>计算与显存复杂度</td>
+              <td>Prefill <code class="mono">O(N²)</code>，KV Cache <code class="mono">O(N)</code></td>
+              <td>线性层 Prefill <code class="mono">O(N)</code>，单份状态恒定 <code class="mono">O(1)</code></td>
+            </tr>
+            <tr>
+              <td>底层存储块粒度</td>
+              <td>默认 <strong>128 token</strong> / 块</td>
+              <td>自动向上对齐至 <strong>640 token</strong>（装下 2,096 KB 状态）</td>
+            </tr>
+            <tr>
+              <td>历史状态可逆性</td>
+              <td>每块 KV 独立保留，任意历史块可直接截断</td>
+              <td>状态原地覆盖不可倒推，须在分叉块留有快照</td>
+            </tr>
+            <tr>
+              <td>Prefix 查表机制</td>
+              <td>单组正序查链式哈希，首个 Miss 即停</td>
+              <td><strong>Attn 正序定界 <code class="mono">L_attn</code> + Mamba 倒序查 <code class="mono">Hᵢ→H0</code></strong>，取 <code class="mono">min()</code></td>
+            </tr>
+            <tr>
+              <td>分叉复用策略</td>
+              <td>天然支持任意分叉，无需额外补写</td>
+              <td><code class="mono">hit_diverged</code> 探测分叉点，按需补写 1 份纯净快照</td>
+            </tr>
+            <tr>
+              <td>缓存维护与淘汰</td>
+              <td>单组 <code class="mono">BlockPool</code>：HashMap + LRU 双向链表</td>
+              <td><strong>共用同一套 <code class="mono">BlockPool</code></strong>，以 <code class="mono">group_id</code> 隔离命名空间</td>
+            </tr>
+            <tr>
+              <td>压测 / Warmup 策略</td>
+              <td>按 128 对齐前缀即可直接命中</td>
+              <td>按 <strong>640</strong> 对齐前缀 + <strong><code class="mono">p + 2</code></strong> 统一 warmup 预埋分叉点</td>
+            </tr>
+          </tbody>
+        </table>
+
+        <div class="callout amber">
+          <strong>工程严谨提醒：</strong>上述数据结构反映 vLLM V1 主干（<code class="mono">BlockPool</code> / <code class="mono">HybridKVCacheCoordinator</code>）；如涉及线上定制 PD 分离或 NPU 分支（单次落盘快照份数、物理 padding 等），建议以实际部署版本的 <code class="mono">kv_cache_coordinator.py</code> 与 <code class="mono">block_pool.py</code> 源码核对。
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== SLIDE 12: 总结与 Q&A ==================== -->
+    <section class="slide" data-title="总结、可复用元素与 Q&A">
+      <div class="slide-inner">
+        <div class="slide-header">
+          <div>
+            <div class="slide-kicker">Takeaways &amp; Assets</div>
+            <h2 class="slide-title">核心架构启示 &amp; 本次 PPT 元素清单</h2>
+          </div>
+          <span class="slide-tag">Q &amp; A</span>
+        </div>
+
+        <div class="grid-2">
+          <div class="card">
+            <h3><span class="pill green">4 条核心启示</span> 带走最关键的思考框架</h3>
+            <ul class="clean-list green">
+              <li><strong>架构演进总伴随新权衡：</strong>Mamba 用“固定状态矩阵”换掉了 <code class="mono">O(N²)</code> 算力与 KV 显存，却失去了任意历史位置回溯能力。</li>
+              <li><strong>好的系统用异构互补破局：</strong>Full-Attention 天然全量的足迹，恰好成为 Mamba 稀疏快照的“共享前缀雷达”。</li>
+              <li><strong>控制面与数据面彻底解耦：</strong>CPU 只操作几十字节的 <code class="mono">KVCacheBlock</code> 地址做全 <code class="mono">O(1)</code> 调度，GPU 按整数下标在 HBM 内直取 49 MB 张量。</li>
+              <li><strong>压测必须贴合底层机制：</strong>理解 <code class="mono">640</code> 页对齐与 <code class="mono">p + 2</code> 封口，才能避免把机制特性误判为“命中率 Bug”。</li>
+            </ul>
+          </div>
+
+          <div class="card">
+            <h3><span class="pill blue">本地文件清单</span> 可直接拖入 PowerPoint / 文档复用</h3>
+            <div class="code-box" style="font-size:11.8px;">mamba_prefix_cache_ppt/
+├── index.html                           # 12 页多页滑动主文件
+└── assets/
+    ├── styles.css                       # 主题 / 纵横翻页 / 打印 PDF
+    ├── slides.js                        # 导航快捷键 + 3 个交互组件
+    └── diagrams/                        # 6 张独立高清矢量 SVG 元素
+        ├── 01_transformer_prefix_cache.svg
+        ├── 02_hybrid_3to1_arch.svg
+        ├── 03_attn_vs_mamba_compute.svg
+        ├── 04_page_align_640.svg
+        ├── 05_fork_radar_min.svg
+        └── 06_blockpool_cpu_gpu.svg</div>
+            <p style="margin-top:8px; font-size:12.5px;">支持浏览器直接双击 <code class="mono">index.html</code> 离线演示，也可通过 <code class="mono">Ctrl+P</code> 一键导出高清 PDF。</p>
+          </div>
+        </div>
+
+        <div class="card" style="text-align:center; padding:26px; background:linear-gradient(135deg, rgba(56,189,248,0.12), rgba(52,211,153,0.10)); border-color:rgba(56,189,248,0.35);">
+          <h3 style="justify-content:center; font-size:26px; margin-bottom:6px;">感谢聆听 · Q &amp; A</h3>
+          <p style="font-size:14px;">欢迎继续交流混合架构推理优化、vLLM V1 缓存源码细节与 PD 分离压测实践</p>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- Floating bottom toolbar -->
+  <div class="toolbar" role="toolbar" aria-label="幻灯片控制栏">
+    <button id="prevBtn" class="tb-btn" title="上一页 (↑ / ←)">← 上一页</button>
+    <span id="pageIndicator" class="tb-indicator">01 / 12</span>
+    <button id="nextBtn" class="tb-btn" title="下一页 (↓ / → / Space)">下一页 →</button>
+    <span class="tb-divider"></span>
+    <button id="modeBtn" class="tb-btn" title="切换纵向滚动/横向翻页 (M)">⇅ 纵向滚动</button>
+    <button id="outlineBtn" class="tb-btn" title="打开目录大纲">☰ 目录</button>
+    <button id="themeBtn" class="tb-btn" title="切换深色/浅色主题 (T)">☀️ 浅色投影</button>
+    <button id="fsBtn" class="tb-btn" title="全屏演示 (F)">⛶ 全屏</button>
+  </div>
+
+  <!-- Outline drawer -->
+  <div id="drawerBackdrop" class="drawer-backdrop"></div>
+  <aside id="outlineDrawer" class="drawer" aria-label="幻灯片目录">
+    <div style="display:flex; align-items:center; justify-content:space-between; padding-bottom:8px; border-bottom:1px solid var(--border-soft);">
+      <strong style="font-size:15px;">幻灯片目录（12 页）</strong>
+      <button id="drawerClose" class="tb-btn">✕</button>
+    </div>
+    <div id="drawerList" style="display:flex; flex-direction:column; gap:7px;"></div>
+  </aside>
+
+  <script src="./assets/slides.js"></script>
+</body>
+</html>

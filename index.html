@@ -40,6 +40,7 @@
 
   /* 最新笔记卡 */
   a.latest{display:block;border:1px solid var(--c-border);border-radius:10px;padding:18px 20px;text-decoration:none;color:inherit;transition:box-shadow .15s,transform .15s;background:#fff;}
+  a.latest+a.latest{margin-top:14px;}
   a.latest:hover{box-shadow:0 4px 14px rgba(9,105,218,.12);transform:translateY(-2px);}
   a.latest .kind{font-size:12px;color:var(--c-muted);letter-spacing:2px;}
   a.latest .t{font-size:17px;font-weight:600;color:var(--c-blue);margin:2px 0 6px;}
@@ -98,6 +99,17 @@
 
     <section class="card">
       <h2>最新笔记</h2>
+      <a class="latest" href="mamba_prefix_cache_ppt/index.html">
+        <div class="kind">SLIDES / 技术分享</div>
+        <div class="t">从纯 Transformer 到混合 Mamba：Prefix Cache 架构演进与底层技术</div>
+        <div class="d">以 Qwen3.5-9B（3:1 混合 Gated DeltaNet + Full-Attention）与 vLLM V1 实操为线索：原始 Prefix Cache → 为何引入 Mamba → 两难痛点 → 640 页对齐与分叉点补写 → BlockPool 底层数据结构。</div>
+        <div class="badges">
+          <span>12 页幻灯片</span>
+          <span>Qwen3.5-9B</span>
+          <span>vLLM V1</span>
+          <span>含 6 张矢量 SVG · 3 个交互组件</span>
+        </div>
+      </a>
       <a class="latest" href="Harbor_框架详解.html">
         <div class="kind">TECH NOTES / 技术长文</div>
         <div class="t">Harbor 框架详解：从入口到结果汇总</div>
@@ -113,7 +125,7 @@
 
     <section class="card">
       <h2>关于本站</h2>
-      <p class="muted">纯静态站点，托管在 GitHub Pages。所有笔记均为单文件 HTML（内联样式、零外部依赖），可离线阅读。页面内的目录锚点可以直接分享——比如把 <a href="Harbor_框架详解.html#sandbox" style="color:var(--c-blue);">沙箱编排</a> 一节直接发给同事。</p>
+      <p class="muted">纯静态站点，托管在 GitHub Pages。长文为单文件 HTML（内联样式、零外部依赖），幻灯片为独立目录（外链 CSS/JS 与矢量图），均可离线打开阅读。页面内的目录锚点可以直接分享——比如把 <a href="Harbor_框架详解.html#sandbox" style="color:var(--c-blue);">沙箱编排</a> 一节直接发给同事。</p>
     </section>
 
   </main>
@@ -124,6 +136,11 @@
       <div class="nav-head">📚 文档导航</div>
 
       <!-- 每篇技术博客一个 article.doc 块：标题 + 章节链接 -->
+      <article class="doc">
+        <a class="doc-title" href="mamba_prefix_cache_ppt/index.html">从纯 Transformer 到混合 Mamba：Prefix Cache 架构演进与底层技术</a>
+        <div class="doc-sub">技术分享幻灯片 · 12 页 · Qwen3.5-9B + vLLM V1</div>
+      </article>
+
       <article class="doc">
         <a class="doc-title" href="Harbor_框架详解.html">Harbor 框架详解：从入口到结果汇总</a>
         <div class="doc-sub">harbor v0.23.0 · 10 章</div>

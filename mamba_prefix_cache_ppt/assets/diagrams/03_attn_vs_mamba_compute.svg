@@ -1,0 +1,76 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 400" width="960" height="400" font-family="PingFang SC, Microsoft YaHei, Noto Sans CJK SC, Segoe UI, sans-serif">
+  <defs>
+    <marker id="mBlue" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,1 L9,5 L0,9 z" fill="#60a5fa"/>
+    </marker>
+    <marker id="mGreen" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,1 L9,5 L0,9 z" fill="#34d399"/>
+    </marker>
+  </defs>
+  <rect x="4" y="4" width="952" height="392" rx="18" fill="#0f172a" stroke="#334155" stroke-width="2"/>
+  <text x="32" y="40" fill="#f1f5f9" font-size="18" font-weight="700">核心计算差异：Full-Attention（回看全部历史）vs Mamba（滚动压缩进固定矩阵）</text>
+  <text x="32" y="64" fill="#94a3b8" font-size="13">本质区别在于“历史信息存放在哪里”——不断变长的 KV 列表，还是固定大小的状态矩阵 S_t</text>
+
+  <!-- Top lane: Full-Attention -->
+  <rect x="32" y="88" width="896" height="136" rx="14" fill="#111827" stroke="#60a5fa" stroke-width="1.6"/>
+  <text x="54" y="116" fill="#93c5fd" font-size="15" font-weight="700">Full-Attention：每个新 token 都要和前面所有 N 个 token 两两算相关性并加权求和</text>
+
+  <!-- Historical tokens -->
+  <rect x="54" y="132" width="70" height="44" rx="8" fill="#1e293b" stroke="#60a5fa"/>
+  <text x="89" y="151" text-anchor="middle" fill="#bfdbfe" font-size="12" font-family="Consolas, monospace">k₁, v₁</text>
+  <text x="89" y="168" text-anchor="middle" fill="#94a3b8" font-size="11">tok 1</text>
+
+  <rect x="136" y="132" width="70" height="44" rx="8" fill="#1e293b" stroke="#60a5fa"/>
+  <text x="171" y="151" text-anchor="middle" fill="#bfdbfe" font-size="12" font-family="Consolas, monospace">k₂, v₂</text>
+  <text x="171" y="168" text-anchor="middle" fill="#94a3b8" font-size="11">tok 2</text>
+
+  <rect x="218" y="132" width="54" height="44" rx="8" fill="#1e293b" stroke="#475569" stroke-dasharray="4,3"/>
+  <text x="245" y="159" text-anchor="middle" fill="#94a3b8" font-size="14">…</text>
+
+  <rect x="284" y="132" width="82" height="44" rx="8" fill="#1e293b" stroke="#60a5fa"/>
+  <text x="325" y="151" text-anchor="middle" fill="#bfdbfe" font-size="12" font-family="Consolas, monospace">kₙ, vₙ</text>
+  <text x="325" y="168" text-anchor="middle" fill="#94a3b8" font-size="11">tok 100K</text>
+
+  <!-- q_t arrow lines -->
+  <line x1="370" y1="154" x2="430" y2="154" stroke="#60a5fa" stroke-width="2" marker-end="url(#mBlue)"/>
+
+  <rect x="434" y="128" width="290" height="52" rx="10" fill="#1e3a8a" stroke="#60a5fa"/>
+  <text x="579" y="150" text-anchor="middle" fill="#f8fafc" font-size="13" font-weight="700" font-family="Consolas, monospace">p = softmax(qₜ · Kᵀ / √d)</text>
+  <text x="579" y="170" text-anchor="middle" fill="#bfdbfe" font-size="12" font-family="Consolas, monospace">out = p₁v₁ + p₂v₂ + … + pₙvₙ</text>
+
+  <line x1="726" y1="154" x2="758" y2="154" stroke="#60a5fa" stroke-width="2" marker-end="url(#mBlue)"/>
+
+  <rect x="762" y="128" width="144" height="52" rx="10" fill="#3b0764" stroke="#f87171"/>
+  <text x="834" y="150" text-anchor="middle" fill="#fecaca" font-size="13" font-weight="700">Prefill: O(N²)</text>
+  <text x="834" y="169" text-anchor="middle" fill="#fca5a5" font-size="12">KV Cache: O(N)</text>
+
+  <text x="54" y="206" fill="#94a3b8" font-size="12">上下文拉长 10 倍 → 两两打分计算量暴涨 100 倍，Decode 每吐 1 个字都要把整份历史 KV 从 HBM 搬进核心</text>
+
+  <!-- Bottom lane: Mamba -->
+  <rect x="32" y="242" width="896" height="134" rx="14" fill="#111827" stroke="#34d399" stroke-width="1.6"/>
+  <text x="54" y="270" fill="#6ee7b7" font-size="15" font-weight="700">Mamba / GDN：用输入动态生成门控 Aₜ, Bₜ, Cₜ，把历史持续压缩进固定大小状态矩阵 Sₜ</text>
+
+  <rect x="54" y="286" width="110" height="48" rx="10" fill="#064e3b" stroke="#34d399"/>
+  <text x="109" y="307" text-anchor="middle" fill="#ecfdf5" font-size="13" font-weight="700" font-family="Consolas, monospace">Sₜ₋₁</text>
+  <text x="109" y="325" text-anchor="middle" fill="#a7f3d0" font-size="11">固定大小矩阵</text>
+
+  <line x1="166" y1="310" x2="200" y2="310" stroke="#34d399" stroke-width="2" marker-end="url(#mGreen)"/>
+
+  <rect x="204" y="284" width="184" height="52" rx="10" fill="#1e293b" stroke="#34d399"/>
+  <text x="296" y="305" text-anchor="middle" fill="#f8fafc" font-size="12" font-weight="700">新输入 xₜ → 线性投影</text>
+  <text x="296" y="325" text-anchor="middle" fill="#6ee7b7" font-size="12" font-family="Consolas, monospace">Aₜ(忘) · Bₜ(写) · Cₜ(读)</text>
+
+  <line x1="390" y1="310" x2="424" y2="310" stroke="#34d399" stroke-width="2" marker-end="url(#mGreen)"/>
+
+  <rect x="428" y="284" width="296" height="52" rx="10" fill="#064e3b" stroke="#34d399"/>
+  <text x="576" y="305" text-anchor="middle" fill="#f8fafc" font-size="13" font-weight="700" font-family="Consolas, monospace">Sₜ = Aₜ ⊙ Sₜ₋₁ + Bₜ xₜ</text>
+  <text x="576" y="325" text-anchor="middle" fill="#a7f3d0" font-size="12" font-family="Consolas, monospace">yₜ = Cₜ · Sₜ   (原地覆盖更新!)</text>
+
+  <line x1="726" y1="310" x2="758" y2="310" stroke="#34d399" stroke-width="2" marker-end="url(#mGreen)"/>
+
+  <rect x="762" y="284" width="144" height="52" rx="10" fill="#052e25" stroke="#34d399"/>
+  <text x="834" y="306" text-anchor="middle" fill="#6ee7b7" font-size="13" font-weight="700">Prefill: O(N)</text>
+  <text x="834" y="325" text-anchor="middle" fill="#a7f3d0" font-size="12">状态显存: O(1)</text>
+
+  <text x="54" y="360" fill="#94a3b8" font-size="12">无论上下文是 1K 还是 1M，单步只读写同一个固定大小矩阵 S；但代价是“原地覆盖、旧状态丢失且不可倒推”</text>
+</svg>

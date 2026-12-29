@@ -1,0 +1,94 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 400" width="960" height="400" font-family="PingFang SC, Microsoft YaHei, Noto Sans CJK SC, Segoe UI, sans-serif">
+  <defs>
+    <marker id="pBlue" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,1 L9,5 L0,9 z" fill="#60a5fa"/>
+    </marker>
+    <marker id="pAmber" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,1 L9,5 L0,9 z" fill="#fbbf24"/>
+    </marker>
+    <marker id="pGreen" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,1 L9,5 L0,9 z" fill="#34d399"/>
+    </marker>
+  </defs>
+  <rect x="4" y="4" width="952" height="392" rx="18" fill="#0f172a" stroke="#334155" stroke-width="2"/>
+  <text x="32" y="40" fill="#f1f5f9" font-size="18" font-weight="700">BlockPool 底层结构：CPU 控制面共指同一对象地址，GPU 数据面按下标直取</text>
+  <text x="32" y="64" fill="#94a3b8" font-size="13">hash_map 与 free_queue 均保存同一个 KVCacheBlock 对象引用 (0x7f8a1234)，查/锁/刷新/淘汰全 O(1)</text>
+
+  <!-- CPU Plane container -->
+  <rect x="32" y="86" width="560" height="286" rx="14" fill="#111827" stroke="#60a5fa" stroke-width="1.6"/>
+  <text x="52" y="114" fill="#93c5fd" font-size="14" font-weight="700">CPU 控制面 · BlockPool（仅几十字节元数据，不搬张量）</text>
+
+  <!-- hash_map -->
+  <rect x="52" y="132" width="210" height="106" rx="10" fill="#1e293b" stroke="#60a5fa"/>
+  <text x="66" y="154" fill="#bfdbfe" font-size="12" font-weight="700">BlockHashToBlockMap</text>
+  <text x="66" y="178" fill="#cbd5e1" font-size="11.5" font-family="Consolas, monospace">(1, H3) → 0x7f8a1100</text>
+  <rect x="62" y="188" width="190" height="24" rx="5" fill="#1e3a8a" stroke="#60a5fa"/>
+  <text x="68" y="204" fill="#fef08a" font-size="11.5" font-weight="700" font-family="Consolas, monospace">(1, H2) → 0x7f8a1234</text>
+  <text x="66" y="229" fill="#94a3b8" font-size="11">同 Key 并发 → 多副本字典</text>
+
+  <!-- Block #11 shared object -->
+  <rect x="318" y="132" width="250" height="114" rx="12" fill="#0b2530" stroke="#fbbf24" stroke-width="2"/>
+  <text x="334" y="155" fill="#fde68a" font-size="12.5" font-weight="700" font-family="Consolas, monospace">Block #11 @ 0x7f8a1234</text>
+  <text x="334" y="176" fill="#f8fafc" font-size="11.5" font-family="Consolas, monospace">block_id: 11   ref_cnt: 0→1</text>
+  <text x="334" y="196" fill="#cbd5e1" font-size="11.5" font-family="Consolas, monospace">block_hash: (1, H2)</text>
+  <text x="334" y="216" fill="#93c5fd" font-size="11.5" font-family="Consolas, monospace">prev_free: #10   next_free: #12</text>
+  <text x="334" y="236" fill="#94a3b8" font-size="11">常驻 BlockPool.blocks[11] 不搬家</text>
+
+  <!-- Arrow hash_map -> Block #11 -->
+  <line x1="262" y1="200" x2="314" y2="200" stroke="#fbbf24" stroke-width="2" marker-end="url(#pAmber)"/>
+
+  <!-- free_queue doubly-linked list -->
+  <rect x="52" y="264" width="516" height="90" rx="10" fill="#1e293b" stroke="#34d399"/>
+  <text x="66" y="286" fill="#6ee7b7" font-size="12" font-weight="700">FreeKVCacheBlockQueue（双向链表，仅串 ref_cnt == 0 的对象）</text>
+
+  <rect x="66" y="300" width="90" height="40" rx="7" fill="#3f1d2e" stroke="#f87171"/>
+  <text x="111" y="317" text-anchor="middle" fill="#fecaca" font-size="11" font-weight="700">HEAD 冷</text>
+  <text x="111" y="333" text-anchor="middle" fill="#fca5a5" font-size="11" font-family="Consolas, monospace">#13(空)</text>
+
+  <text x="167" y="325" text-anchor="middle" fill="#94a3b8" font-size="14">⇄</text>
+
+  <rect x="178" y="300" width="96" height="40" rx="7" fill="#1e293b" stroke="#94a3b8"/>
+  <text x="226" y="324" text-anchor="middle" fill="#e2e8f0" font-size="12" font-family="Consolas, monospace">#10(H3)</text>
+
+  <text x="285" y="325" text-anchor="middle" fill="#94a3b8" font-size="14">⇄</text>
+
+  <rect x="296" y="300" width="114" height="40" rx="7" fill="#422006" stroke="#fbbf24" stroke-width="1.8"/>
+  <text x="353" y="317" text-anchor="middle" fill="#fde68a" font-size="11" font-weight="700">#11(H2)</text>
+  <text x="353" y="333" text-anchor="middle" fill="#fef3c7" font-size="10.5" font-family="Consolas, monospace">0x7f8a1234</text>
+
+  <text x="421" y="325" text-anchor="middle" fill="#94a3b8" font-size="14">⇄</text>
+
+  <rect x="432" y="300" width="120" height="40" rx="7" fill="#064e3b" stroke="#34d399"/>
+  <text x="492" y="317" text-anchor="middle" fill="#6ee7b7" font-size="11" font-weight="700">TAIL 热</text>
+  <text x="492" y="333" text-anchor="middle" fill="#ecfdf5" font-size="11" font-family="Consolas, monospace">#12(H3')</text>
+
+  <!-- Link arrow from Block #11 to queue node -->
+  <line x1="353" y1="248" x2="353" y2="296" stroke="#fbbf24" stroke-width="1.8" stroke-dasharray="4,3" marker-end="url(#pAmber)"/>
+
+  <!-- Middle bridge CPU -> GPU -->
+  <line x1="594" y1="226" x2="646" y2="226" stroke="#60a5fa" stroke-width="2.4" marker-end="url(#pBlue)"/>
+  <text x="620" y="206" text-anchor="middle" fill="#93c5fd" font-size="11" font-weight="700">只传整数</text>
+  <text x="620" y="246" text-anchor="middle" fill="#fde68a" font-size="11.5" font-family="Consolas, monospace">(11→13)</text>
+
+  <!-- GPU Plane container -->
+  <rect x="650" y="86" width="278" height="286" rx="14" fill="#111827" stroke="#34d399" stroke-width="1.6"/>
+  <text x="670" y="114" fill="#6ee7b7" font-size="14" font-weight="700">GPU 数据面 · HBM 预分配大数组</text>
+  <text x="670" y="136" fill="#94a3b8" font-size="11.5" font-family="Consolas, monospace">ssm_state_cache[N, 32, 128, 128]</text>
+  <text x="670" y="153" fill="#94a3b8" font-size="11.5" font-family="Consolas, monospace">conv_state_cache[N, 3, 8192]</text>
+
+  <rect x="672" y="172" width="234" height="36" rx="8" fill="#1e293b" stroke="#475569"/>
+  <text x="686" y="195" fill="#cbd5e1" font-size="12" font-family="Consolas, monospace">[10]  S_2560  (旧末尾)</text>
+
+  <rect x="672" y="218" width="234" height="44" rx="8" fill="#422006" stroke="#fbbf24" stroke-width="1.8"/>
+  <text x="686" y="238" fill="#fde68a" font-size="12.5" font-weight="700" font-family="Consolas, monospace">[11]  S_1920  (只读快照)</text>
+  <text x="686" y="254" fill="#fef3c7" font-size="11">49.1 MB · 原封不动保留</text>
+
+  <rect x="672" y="272" width="234" height="36" rx="8" fill="#1e293b" stroke="#475569"/>
+  <text x="686" y="295" fill="#cbd5e1" font-size="12" font-family="Consolas, monospace">[12]  S_2560' (末尾)</text>
+
+  <rect x="672" y="318" width="234" height="40" rx="8" fill="#064e3b" stroke="#34d399" stroke-width="1.8"/>
+  <text x="686" y="343" fill="#ecfdf5" font-size="12" font-weight="700" font-family="Consolas, monospace">[13]  ← HBM 拷贝自 [11]</text>
+
+  <!-- HBM copy arrow [11] -> [13] -->
+  <path d="M908,240 C924,240 924,338 908,338" fill="none" stroke="#34d399" stroke-width="2.2" marker-end="url(#pGreen)"/>
+</svg>

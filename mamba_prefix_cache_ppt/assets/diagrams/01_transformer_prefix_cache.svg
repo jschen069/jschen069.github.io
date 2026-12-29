@@ -1,0 +1,83 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 400" width="960" height="400" font-family="PingFang SC, Microsoft YaHei, Noto Sans CJK SC, Segoe UI, sans-serif">
+  <defs>
+    <marker id="arrBlue" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,1 L9,5 L0,9 z" fill="#60a5fa"/>
+    </marker>
+    <marker id="arrGreen" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,1 L9,5 L0,9 z" fill="#34d399"/>
+    </marker>
+    <marker id="arrAmber" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,1 L9,5 L0,9 z" fill="#fbbf24"/>
+    </marker>
+  </defs>
+
+  <rect x="4" y="4" width="952" height="392" rx="18" fill="#0f172a" stroke="#334155" stroke-width="2"/>
+  <text x="32" y="40" fill="#f1f5f9" font-size="18" font-weight="700">原始纯 Transformer：单一 Full-Attention 组 + 128-token 链式哈希</text>
+  <text x="32" y="64" fill="#94a3b8" font-size="13">所有层都是 Full-Attention（Token Mixer），每块 KV 天然完整落盘，任意历史边界都可直接截断复用</text>
+
+  <!-- Step 1: Token blocks -->
+  <text x="32" y="106" fill="#93c5fd" font-size="13" font-weight="600">1. 按默认 block_size = 128 切块 &amp; 算链式哈希</text>
+
+  <rect x="32" y="122" width="150" height="58" rx="10" fill="#1e293b" stroke="#60a5fa" stroke-width="1.6"/>
+  <text x="107" y="146" text-anchor="middle" fill="#f8fafc" font-size="14" font-weight="700">B0 (0~128)</text>
+  <text x="107" y="167" text-anchor="middle" fill="#60a5fa" font-size="12" font-family="Consolas, monospace">H0 = Hash(salt, B0)</text>
+
+  <line x1="184" y1="151" x2="216" y2="151" stroke="#60a5fa" stroke-width="2" marker-end="url(#arrBlue)"/>
+
+  <rect x="220" y="122" width="150" height="58" rx="10" fill="#1e293b" stroke="#60a5fa" stroke-width="1.6"/>
+  <text x="295" y="146" text-anchor="middle" fill="#f8fafc" font-size="14" font-weight="700">B1 (128~256)</text>
+  <text x="295" y="167" text-anchor="middle" fill="#60a5fa" font-size="12" font-family="Consolas, monospace">H1 = Hash(H0, B1)</text>
+
+  <line x1="372" y1="151" x2="404" y2="151" stroke="#60a5fa" stroke-width="2" marker-end="url(#arrBlue)"/>
+
+  <rect x="408" y="122" width="150" height="58" rx="10" fill="#1e293b" stroke="#60a5fa" stroke-width="1.6"/>
+  <text x="483" y="146" text-anchor="middle" fill="#f8fafc" font-size="14" font-weight="700">B2 (256~384)</text>
+  <text x="483" y="167" text-anchor="middle" fill="#60a5fa" font-size="12" font-family="Consolas, monospace">H2 = Hash(H1, B2)</text>
+
+  <line x1="560" y1="151" x2="592" y2="151" stroke="#60a5fa" stroke-width="2" marker-end="url(#arrBlue)"/>
+
+  <rect x="596" y="122" width="150" height="58" rx="10" fill="#1e293b" stroke="#60a5fa" stroke-width="1.6"/>
+  <text x="671" y="146" text-anchor="middle" fill="#f8fafc" font-size="14" font-weight="700">B3 (384~512)</text>
+  <text x="671" y="167" text-anchor="middle" fill="#60a5fa" font-size="12" font-family="Consolas, monospace">H3 = Hash(H2, B3)</text>
+
+  <line x1="748" y1="151" x2="780" y2="151" stroke="#94a3b8" stroke-width="2" stroke-dasharray="5,4"/>
+
+  <rect x="784" y="122" width="144" height="58" rx="10" fill="#1e293b" stroke="#475569" stroke-width="1.4" stroke-dasharray="5,4"/>
+  <text x="856" y="146" text-anchor="middle" fill="#cbd5e1" font-size="14" font-weight="700">B4 (末尾活跃)</text>
+  <text x="856" y="167" text-anchor="middle" fill="#94a3b8" font-size="12">未满/待预测不缓存</text>
+
+  <!-- KV arrows down -->
+  <line x1="107" y1="182" x2="107" y2="218" stroke="#34d399" stroke-width="1.8" marker-end="url(#arrGreen)"/>
+  <line x1="295" y1="182" x2="295" y2="218" stroke="#34d399" stroke-width="1.8" marker-end="url(#arrGreen)"/>
+  <line x1="483" y1="182" x2="483" y2="218" stroke="#34d399" stroke-width="1.8" marker-end="url(#arrGreen)"/>
+  <line x1="671" y1="182" x2="671" y2="218" stroke="#34d399" stroke-width="1.8" marker-end="url(#arrGreen)"/>
+
+  <!-- Step 2: Single KV Cache Table -->
+  <rect x="32" y="222" width="714" height="68" rx="12" fill="#0b2530" stroke="#34d399" stroke-width="1.6"/>
+  <text x="48" y="244" fill="#6ee7b7" font-size="12" font-weight="700">2. 单组 Full-Attention KV Cache（每块都有完整 K/V，任意边界可停）</text>
+
+  <rect x="48" y="253" width="118" height="28" rx="6" fill="#064e3b" stroke="#34d399"/>
+  <text x="107" y="271" text-anchor="middle" fill="#ecfdf5" font-size="12" font-family="Consolas, monospace">KV(B0) · 页#10</text>
+  <rect x="236" y="253" width="118" height="28" rx="6" fill="#064e3b" stroke="#34d399"/>
+  <text x="295" y="271" text-anchor="middle" fill="#ecfdf5" font-size="12" font-family="Consolas, monospace">KV(B1) · 页#11</text>
+  <rect x="424" y="253" width="118" height="28" rx="6" fill="#064e3b" stroke="#34d399"/>
+  <text x="483" y="271" text-anchor="middle" fill="#ecfdf5" font-size="12" font-family="Consolas, monospace">KV(B2) · 页#12</text>
+  <rect x="612" y="253" width="118" height="28" rx="6" fill="#064e3b" stroke="#34d399"/>
+  <text x="671" y="271" text-anchor="middle" fill="#ecfdf5" font-size="12" font-family="Consolas, monospace">KV(B3) · 页#13</text>
+
+  <!-- Step 3: New request forks at B2 -->
+  <text x="32" y="324" fill="#fcd34d" font-size="13" font-weight="600">3. 新请求在 B2 (384 tok) 处分叉：只需正序查表遇到首个 Miss 即停</text>
+
+  <rect x="32" y="336" width="526" height="40" rx="9" fill="#052e25" stroke="#34d399" stroke-width="1.6"/>
+  <text x="295" y="361" text-anchor="middle" fill="#6ee7b7" font-size="13" font-weight="700">✓ H0 → H1 → H2 全部命中！直接截断复用前 384 token KV</text>
+
+  <line x1="560" y1="356" x2="592" y2="356" stroke="#fbbf24" stroke-width="2" marker-end="url(#arrAmber)"/>
+
+  <rect x="596" y="336" width="332" height="40" rx="9" fill="#422006" stroke="#fbbf24" stroke-width="1.6"/>
+  <text x="762" y="361" text-anchor="middle" fill="#fde68a" font-size="13" font-weight="700">✗ H3' 内容变化 → 仅从第 385 token 起算新块</text>
+
+  <!-- Summary pill on right -->
+  <rect x="766" y="222" width="162" height="68" rx="12" fill="#1e293b" stroke="#60a5fa" stroke-width="1.4"/>
+  <text x="847" y="249" text-anchor="middle" fill="#93c5fd" font-size="13" font-weight="700">无异构状态约束</text>
+  <text x="847" y="271" text-anchor="middle" fill="#cbd5e1" font-size="12">天然支持任意块复用</text>
+</svg>

@@ -1,0 +1,66 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 400" width="960" height="400" font-family="PingFang SC, Microsoft YaHei, Noto Sans CJK SC, Segoe UI, sans-serif">
+  <defs>
+    <marker id="fBlue" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,1 L9,5 L0,9 z" fill="#60a5fa"/>
+    </marker>
+    <marker id="fAmber" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,1 L9,5 L0,9 z" fill="#fbbf24"/>
+    </marker>
+    <marker id="fGreen" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,1 L9,5 L0,9 z" fill="#34d399"/>
+    </marker>
+  </defs>
+  <rect x="4" y="4" width="952" height="392" rx="18" fill="#0f172a" stroke="#334155" stroke-width="2"/>
+  <text x="32" y="40" fill="#f1f5f9" font-size="18" font-weight="700">异构多组查表：Full-Attention 当“雷达” + min() + 分叉点动态补写</text>
+  <text x="32" y="64" fill="#94a3b8" font-size="13">请求 2（共享 1920，新后缀 B3'+B4'）先正序查 Attention，再从 H2 倒序查 Mamba，发现分歧后按需补写 S_1920</text>
+
+  <!-- Request 2 block header -->
+  <text x="32" y="102" fill="#cbd5e1" font-size="12" font-weight="700">新请求 2（block_size=640）:</text>
+  <g transform="translate(206, 84)">
+    <rect x="0" y="0" width="128" height="28" rx="6" fill="#1e293b" stroke="#60a5fa"/><text x="64" y="18" text-anchor="middle" fill="#eff6ff" font-size="12" font-family="Consolas, monospace">B0 (H0·640)</text>
+    <rect x="138" y="0" width="128" height="28" rx="6" fill="#1e293b" stroke="#60a5fa"/><text x="202" y="18" text-anchor="middle" fill="#eff6ff" font-size="12" font-family="Consolas, monospace">B1 (H1·1280)</text>
+    <rect x="276" y="0" width="136" height="28" rx="6" fill="#1e3a8a" stroke="#fbbf24" stroke-width="1.8"/><text x="344" y="18" text-anchor="middle" fill="#fde68a" font-size="12" font-weight="700" font-family="Consolas, monospace">B2 (H2·1920)</text>
+    <rect x="422" y="0" width="134" height="28" rx="6" fill="#422006" stroke="#f87171"/><text x="489" y="18" text-anchor="middle" fill="#fecaca" font-size="12" font-family="Consolas, monospace">B3' (H3'·2560)</text>
+    <rect x="566" y="0" width="144" height="28" rx="6" fill="#1e293b" stroke="#475569" stroke-dasharray="4,3"/><text x="638" y="18" text-anchor="middle" fill="#94a3b8" font-size="12" font-family="Consolas, monospace">B4' (活跃)</text>
+  </g>
+
+  <!-- Row 1: Full-Attention table (radar) -->
+  <rect x="32" y="128" width="896" height="72" rx="12" fill="#111827" stroke="#60a5fa" stroke-width="1.5"/>
+  <text x="50" y="154" fill="#93c5fd" font-size="13" font-weight="700">① attn_table（正序查）</text>
+  <text x="50" y="176" fill="#94a3b8" font-size="12">天然全量缓存，充当雷达</text>
+
+  <g transform="translate(206, 146)">
+    <rect x="0" y="0" width="128" height="36" rx="8" fill="#064e3b" stroke="#34d399"/><text x="64" y="23" text-anchor="middle" fill="#ecfdf5" font-size="12" font-weight="700">H0 ✓ 640</text>
+    <rect x="138" y="0" width="128" height="36" rx="8" fill="#064e3b" stroke="#34d399"/><text x="202" y="23" text-anchor="middle" fill="#ecfdf5" font-size="12" font-weight="700">H1 ✓ 1280</text>
+    <rect x="276" y="0" width="136" height="36" rx="8" fill="#064e3b" stroke="#34d399" stroke-width="2"/><text x="344" y="23" text-anchor="middle" fill="#6ee7b7" font-size="12" font-weight="700">H2 ✓ 1920</text>
+    <rect x="422" y="0" width="134" height="36" rx="8" fill="#450a0a" stroke="#f87171"/><text x="489" y="23" text-anchor="middle" fill="#fecaca" font-size="12">H3' ✗ (停)</text>
+    <rect x="572" y="0" width="138" height="36" rx="8" fill="#1e3a8a" stroke="#60a5fa"/><text x="641" y="23" text-anchor="middle" fill="#eff6ff" font-size="12" font-weight="700">L_attn = 1920</text>
+  </g>
+
+  <!-- Arrow down from H2 -->
+  <line x1="550" y1="202" x2="550" y2="216" stroke="#fbbf24" stroke-width="2" marker-end="url(#fAmber)"/>
+
+  <!-- Row 2: Mamba table (reverse lookup) -->
+  <rect x="32" y="220" width="896" height="72" rx="12" fill="#111827" stroke="#fbbf24" stroke-width="1.5"/>
+  <text x="50" y="246" fill="#fde68a" font-size="13" font-weight="700">② mamba_table（倒序查）</text>
+  <text x="50" y="268" fill="#94a3b8" font-size="12">从 L_attn(H2) 往 H0 查</text>
+
+  <g transform="translate(206, 238)">
+    <rect x="0" y="0" width="128" height="36" rx="8" fill="#1e293b" stroke="#f87171" stroke-dasharray="4,3"/><text x="64" y="23" text-anchor="middle" fill="#fca5a5" font-size="12">H0 ✗ (无快照)</text>
+    <rect x="138" y="0" width="128" height="36" rx="8" fill="#1e293b" stroke="#f87171" stroke-dasharray="4,3"/><text x="202" y="23" text-anchor="middle" fill="#fca5a5" font-size="12">H1 ✗ (无快照)</text>
+    <rect x="276" y="0" width="136" height="36" rx="8" fill="#422006" stroke="#fbbf24" stroke-width="2"/><text x="344" y="23" text-anchor="middle" fill="#fde68a" font-size="12" font-weight="700">H2 ✗ (补写点!)</text>
+    <rect x="422" y="0" width="134" height="36" rx="8" fill="#1e293b" stroke="#475569"/><text x="489" y="23" text-anchor="middle" fill="#94a3b8" font-size="12">旧 H3=S_2560</text>
+    <rect x="572" y="0" width="138" height="36" rx="8" fill="#450a0a" stroke="#f87171"/><text x="641" y="23" text-anchor="middle" fill="#fecaca" font-size="12" font-weight="700">L_mamba = 0</text>
+  </g>
+
+  <!-- Row 3: Decision & Nested fork -->
+  <rect x="32" y="308" width="460" height="64" rx="12" fill="#422006" stroke="#fbbf24" stroke-width="1.6"/>
+  <text x="52" y="333" fill="#fde68a" font-size="13" font-weight="700">③ 木桶短板：hit = min(1920, 0) = 0（本次重算）</text>
+  <text x="52" y="355" fill="#fef3c7" font-size="12">因 L_attn &gt; L_mamba (hit_diverged=True)，算到 1920 补写 S_1920 → 页#11</text>
+
+  <line x1="494" y1="340" x2="526" y2="340" stroke="#34d399" stroke-width="2" marker-end="url(#fGreen)"/>
+
+  <rect x="530" y="308" width="398" height="64" rx="12" fill="#052e25" stroke="#34d399" stroke-width="1.6"/>
+  <text x="550" y="333" fill="#6ee7b7" font-size="13" font-weight="700">④ 请求 3~100 直接命中 &amp; 支持嵌套分叉</text>
+  <text x="550" y="355" fill="#a7f3d0" font-size="12">后续请求直接命中 S_1920；更远分叉 3840 只需从 1920 接力补写</text>
+</svg>

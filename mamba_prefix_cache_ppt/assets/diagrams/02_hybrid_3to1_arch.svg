@@ -1,0 +1,59 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 400" width="960" height="400" font-family="PingFang SC, Microsoft YaHei, Noto Sans CJK SC, Segoe UI, sans-serif">
+  <rect x="4" y="4" width="952" height="392" rx="18" fill="#0f172a" stroke="#334155" stroke-width="2"/>
+  <text x="32" y="40" fill="#f1f5f9" font-size="18" font-weight="700">纯 Transformer vs 3:1 混合 Mamba 架构（以 Qwen3.5-9B 32 层为例）</text>
+  <text x="32" y="64" fill="#94a3b8" font-size="13">每层 Decoder Layer = Token Mixer（序列混合）+ FFN/MLP；仅替换 75% 层的 Token Mixer，FFN 全部保留</text>
+
+  <!-- Left card: Pure Transformer -->
+  <rect x="32" y="88" width="420" height="284" rx="14" fill="#111827" stroke="#475569" stroke-width="1.6"/>
+  <text x="56" y="120" fill="#93c5fd" font-size="15" font-weight="700">纯 Transformer（如 Qwen2.5 / Llama 3）</text>
+  <text x="56" y="141" fill="#94a3b8" font-size="12">100% 层的 Token Mixer 均为 Full-Attention</text>
+
+  <!-- 4 representative layers -->
+  <g transform="translate(56, 160)">
+    <rect x="0" y="0" width="372" height="40" rx="8" fill="#1e3a8a" stroke="#60a5fa"/>
+    <text x="16" y="25" fill="#eff6ff" font-size="12" font-weight="700">Layer 1: Full-Attention</text>
+    <text x="356" y="25" text-anchor="end" fill="#bfdbfe" font-size="12">+ FFN/MLP</text>
+
+    <rect x="0" y="48" width="372" height="40" rx="8" fill="#1e3a8a" stroke="#60a5fa"/>
+    <text x="16" y="73" fill="#eff6ff" font-size="12" font-weight="700">Layer 2: Full-Attention</text>
+    <text x="356" y="73" text-anchor="end" fill="#bfdbfe" font-size="12">+ FFN/MLP</text>
+
+    <rect x="0" y="96" width="372" height="40" rx="8" fill="#1e3a8a" stroke="#60a5fa"/>
+    <text x="16" y="121" fill="#eff6ff" font-size="12" font-weight="700">Layer 3: Full-Attention</text>
+    <text x="356" y="121" text-anchor="end" fill="#bfdbfe" font-size="12">+ FFN/MLP</text>
+
+    <rect x="0" y="144" width="372" height="40" rx="8" fill="#1e3a8a" stroke="#60a5fa"/>
+    <text x="16" y="169" fill="#eff6ff" font-size="12" font-weight="700">Layer 4: Full-Attention</text>
+    <text x="356" y="169" text-anchor="end" fill="#bfdbfe" font-size="12">+ FFN/MLP</text>
+  </g>
+  <text x="242" y="361" text-anchor="middle" fill="#fca5a5" font-size="12" font-weight="600">长上下文痛点：O(N²) 算力爆炸 + O(N) 全层 KV Cache</text>
+
+  <!-- Center Arrow -->
+  <text x="480" y="232" text-anchor="middle" fill="#34d399" font-size="28" font-weight="700">➜</text>
+  <text x="480" y="254" text-anchor="middle" fill="#94a3b8" font-size="11">替换 75%</text>
+  <text x="480" y="270" text-anchor="middle" fill="#94a3b8" font-size="11">Token Mixer</text>
+
+  <!-- Right card: Hybrid Mamba 3:1 -->
+  <rect x="508" y="88" width="420" height="284" rx="14" fill="#111827" stroke="#34d399" stroke-width="1.8"/>
+  <text x="532" y="120" fill="#6ee7b7" font-size="15" font-weight="700">3:1 混合架构（Qwen3.5-9B：32 层）</text>
+  <text x="532" y="141" fill="#94a3b8" font-size="12">重复 8 组 [3× Gated DeltaNet + 1× Full-Attention]</text>
+
+  <g transform="translate(532, 160)">
+    <rect x="0" y="0" width="372" height="40" rx="8" fill="#064e3b" stroke="#34d399"/>
+    <text x="16" y="25" fill="#ecfdf5" font-size="12" font-weight="700">Layer 1: Mamba / GDN（递推状态）</text>
+    <text x="356" y="25" text-anchor="end" fill="#a7f3d0" font-size="12">+ FFN/MLP</text>
+
+    <rect x="0" y="48" width="372" height="40" rx="8" fill="#064e3b" stroke="#34d399"/>
+    <text x="16" y="73" fill="#ecfdf5" font-size="12" font-weight="700">Layer 2: Mamba / GDN（递推状态）</text>
+    <text x="356" y="73" text-anchor="end" fill="#a7f3d0" font-size="12">+ FFN/MLP</text>
+
+    <rect x="0" y="96" width="372" height="40" rx="8" fill="#064e3b" stroke="#34d399"/>
+    <text x="16" y="121" fill="#ecfdf5" font-size="12" font-weight="700">Layer 3: Mamba / GDN（递推状态）</text>
+    <text x="356" y="121" text-anchor="end" fill="#a7f3d0" font-size="12">+ FFN/MLP</text>
+
+    <rect x="0" y="144" width="372" height="40" rx="8" fill="#1e3a8a" stroke="#60a5fa" stroke-width="1.8"/>
+    <text x="16" y="169" fill="#eff6ff" font-size="12" font-weight="700">Layer 4: Full-Attention（精确检索锚点）</text>
+    <text x="356" y="169" text-anchor="end" fill="#bfdbfe" font-size="12">+ FFN/MLP</text>
+  </g>
+  <text x="718" y="361" text-anchor="middle" fill="#6ee7b7" font-size="12" font-weight="600">24 层线性 O(N) / 状态恒定 O(1) + 8 层保长距精确回忆</text>
+</svg>
