@@ -1,0 +1,1087 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Langfuse 新手完全使用指南 — harborstack 导入到轨迹排查</title>
+  <style>
+    :root {
+      --bg: #f8fafc;
+      --surface: #ffffff;
+      --surface-alt: #f1f5f9;
+      --border: #e2e8f0;
+      --text: #0f172a;
+      --text-secondary: #475569;
+      --text-muted: #64748b;
+      --primary: #2563eb;
+      --primary-soft: #eff6ff;
+      --primary-border: #bfdbfe;
+      --amber: #b45309;
+      --amber-soft: #fffbeb;
+      --amber-border: #fde68a;
+      --rose: #be123c;
+      --rose-soft: #fff1f2;
+      --emerald: #047857;
+      --emerald-soft: #ecfdf5;
+      --code-bg: #0f172a;
+      --code-text: #e2e8f0;
+      --radius: 12px;
+      --shadow: 0 1px 3px rgba(15, 23, 42, 0.06), 0 1px 2px rgba(15, 23, 42, 0.04);
+      --sidebar-w: 268px;
+    }
+
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    body {
+      margin: 0;
+      font-family: "Microsoft YaHei UI", "Microsoft YaHei", -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.7;
+      font-size: 15px;
+    }
+
+    .layout {
+      display: grid;
+      grid-template-columns: var(--sidebar-w) minmax(0, 1fr);
+      min-height: 100vh;
+    }
+
+    /* Sidebar TOC */
+    .sidebar {
+      position: sticky;
+      top: 0;
+      height: 100vh;
+      overflow-y: auto;
+      background: var(--surface);
+      border-right: 1px solid var(--border);
+      padding: 24px 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+    .brand {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      padding-bottom: 14px;
+      border-bottom: 1px solid var(--border);
+    }
+    .brand-title {
+      font-size: 16px;
+      font-weight: 700;
+      color: var(--text);
+      letter-spacing: -0.01em;
+    }
+    .brand-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      width: fit-content;
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--primary);
+      background: var(--primary-soft);
+      border: 1px solid var(--primary-border);
+      border-radius: 999px;
+      padding: 2px 10px;
+    }
+    .toc-group {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+    .toc-link {
+      display: block;
+      text-decoration: none;
+      color: var(--text-secondary);
+      font-size: 13.5px;
+      padding: 6px 10px;
+      border-radius: 8px;
+      transition: background 0.15s ease, color 0.15s ease;
+    }
+    .toc-link:hover {
+      background: var(--surface-alt);
+      color: var(--text);
+    }
+    .toc-link.active {
+      background: var(--primary-soft);
+      color: var(--primary);
+      font-weight: 600;
+    }
+    .toc-link.sub {
+      padding-left: 22px;
+      font-size: 12.5px;
+      color: var(--text-muted);
+    }
+    .toc-link.sub.active {
+      color: var(--primary);
+    }
+    .sidebar-foot {
+      margin-top: auto;
+      padding-top: 12px;
+      border-top: 1px solid var(--border);
+      font-size: 12px;
+      color: var(--text-muted);
+    }
+
+    /* Main Content */
+    .main {
+      padding: 36px 44px 80px;
+      max-width: 1040px;
+      width: 100%;
+      margin: 0 auto;
+    }
+    .hero {
+      background: linear-gradient(135deg, #0f172a 0%, #1e3a8a 100%);
+      color: #f8fafc;
+      border-radius: 16px;
+      padding: 32px 34px;
+      margin-bottom: 28px;
+      box-shadow: 0 10px 25px -10px rgba(15, 23, 42, 0.35);
+    }
+    .hero-meta {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-bottom: 14px;
+    }
+    .pill {
+      font-size: 12px;
+      font-weight: 600;
+      padding: 3px 10px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.14);
+      border: 1px solid rgba(255, 255, 255, 0.22);
+      color: #f1f5f9;
+    }
+    .hero h1 {
+      margin: 0 0 10px;
+      font-size: 28px;
+      line-height: 1.3;
+      letter-spacing: -0.02em;
+    }
+    .hero p {
+      margin: 0;
+      font-size: 15px;
+      color: #dbeafe;
+      max-width: 780px;
+    }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 26px 30px;
+      margin-bottom: 24px;
+      box-shadow: var(--shadow);
+    }
+
+    h2 {
+      margin: 0 0 16px;
+      font-size: 21px;
+      color: var(--text);
+      padding-bottom: 10px;
+      border-bottom: 2px solid var(--surface-alt);
+      scroll-margin-top: 24px;
+    }
+    h3 {
+      margin: 22px 0 10px;
+      font-size: 16.5px;
+      color: var(--text);
+      scroll-margin-top: 24px;
+    }
+    h4 {
+      margin: 18px 0 8px;
+      font-size: 15px;
+      color: #1e293b;
+    }
+    h5 {
+      margin: 16px 0 8px;
+      font-size: 14.5px;
+      color: #1e293b;
+      padding: 4px 10px;
+      border-left: 3px solid var(--primary);
+      background: var(--primary-soft);
+      border-radius: 0 6px 6px 0;
+    }
+    p { margin: 8px 0 12px; }
+    ul, ol { margin: 8px 0 14px; padding-left: 22px; }
+    li { margin: 5px 0; }
+    li ul, li ol { margin: 4px 0 6px; }
+
+    a {
+      color: var(--primary);
+      text-decoration: none;
+      border-bottom: 1px solid transparent;
+    }
+    a:hover { border-bottom-color: var(--primary); }
+
+    code {
+      font-family: "Cascadia Code", "Consolas", "SFMono-Regular", Menlo, monospace;
+      font-size: 0.9em;
+      background: var(--surface-alt);
+      color: #0f172a;
+      padding: 1.5px 5px;
+      border-radius: 5px;
+      border: 1px solid #e2e8f0;
+    }
+
+    /* Code blocks with copy button */
+    .code-wrap {
+      position: relative;
+      margin: 12px 0 16px;
+    }
+    pre {
+      margin: 0;
+      background: var(--code-bg);
+      color: var(--code-text);
+      border-radius: 10px;
+      padding: 16px 18px;
+      overflow-x: auto;
+      font-size: 13px;
+      line-height: 1.6;
+      border: 1px solid #1e293b;
+    }
+    pre code {
+      background: transparent;
+      color: inherit;
+      padding: 0;
+      border: none;
+      font-size: inherit;
+    }
+    .copy-btn {
+      position: absolute;
+      top: 10px;
+      right: 10px;
+      background: rgba(255, 255, 255, 0.12);
+      color: #f8fafc;
+      border: 1px solid rgba(255, 255, 255, 0.22);
+      border-radius: 6px;
+      padding: 4px 10px;
+      font-size: 12px;
+      cursor: pointer;
+      transition: background 0.15s ease;
+      font-family: inherit;
+    }
+    .copy-btn:hover { background: rgba(255, 255, 255, 0.24); }
+    .copy-btn.copied {
+      background: #059669;
+      border-color: #059669;
+    }
+
+    /* Callouts */
+    .callout {
+      border-radius: 10px;
+      padding: 14px 18px;
+      margin: 14px 0 18px;
+      border-left: 4px solid var(--primary);
+      background: var(--primary-soft);
+      color: #1e3a8a;
+    }
+    .callout.important {
+      border-left-color: #d97706;
+      background: var(--amber-soft);
+      color: #78350f;
+    }
+    .callout-title {
+      font-weight: 700;
+      font-size: 13.5px;
+      margin-bottom: 6px;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .callout p, .callout ol, .callout ul { margin: 4px 0; }
+    .callout code {
+      background: rgba(255, 255, 255, 0.72);
+      border-color: rgba(15, 23, 42, 0.12);
+    }
+
+    /* Tables */
+    .table-wrap {
+      overflow-x: auto;
+      margin: 12px 0 16px;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 13.5px;
+      background: var(--surface);
+    }
+    thead th {
+      text-align: left;
+      background: var(--surface-alt);
+      color: #1e293b;
+      font-weight: 700;
+      padding: 10px 12px;
+      border-bottom: 1px solid var(--border);
+      white-space: nowrap;
+    }
+    tbody td {
+      padding: 9px 12px;
+      border-bottom: 1px solid #f1f5f9;
+      vertical-align: top;
+    }
+    tbody tr:last-child td { border-bottom: none; }
+    tbody tr:hover td { background: #f8fafc; }
+
+    /* Figures & Lightbox */
+    figure {
+      margin: 14px 0 12px;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      overflow: hidden;
+      background: #f8fafc;
+    }
+    figure img {
+      display: block;
+      width: 100%;
+      height: auto;
+      cursor: zoom-in;
+      transition: transform 0.15s ease;
+    }
+    figure img:hover { filter: brightness(0.98); }
+    figcaption {
+      padding: 8px 14px;
+      font-size: 12.5px;
+      color: var(--text-muted);
+      background: var(--surface);
+      border-top: 1px solid var(--border);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+    }
+    .legend-box {
+      background: #f8fafc;
+      border: 1px solid var(--border);
+      border-left: 3px solid #64748b;
+      border-radius: 8px;
+      padding: 10px 16px;
+      margin: 8px 0 18px;
+      font-size: 13.5px;
+      color: #334155;
+    }
+    .legend-box ul { margin: 6px 0 2px; padding-left: 20px; }
+    .legend-box li { margin: 4px 0; }
+
+    /* SVG Flowchart container */
+    .flow-wrap {
+      overflow-x: auto;
+      padding: 12px 4px;
+    }
+
+    /* FAQ */
+    .faq-item {
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 14px 18px;
+      margin-bottom: 12px;
+      background: #fcfdff;
+    }
+    .faq-q {
+      font-weight: 700;
+      color: var(--text);
+      margin-bottom: 6px;
+      font-size: 14.5px;
+    }
+    .faq-a {
+      margin: 0;
+      color: var(--text-secondary);
+      font-size: 14px;
+    }
+
+    /* Quick link cards */
+    .link-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+      gap: 12px;
+      margin: 12px 0 6px;
+    }
+    .link-card {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      padding: 14px 16px;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      background: var(--surface);
+      text-decoration: none;
+      color: var(--text);
+      transition: border-color 0.15s ease, box-shadow 0.15s ease;
+    }
+    .link-card:hover {
+      border-color: var(--primary);
+      box-shadow: 0 4px 12px rgba(37, 99, 235, 0.1);
+      border-bottom-color: var(--primary);
+    }
+    .link-card strong { color: var(--primary); font-size: 14.5px; }
+    .link-card span { font-size: 12.5px; color: var(--text-muted); word-break: break-all; }
+
+    /* Lightbox modal */
+    .lightbox {
+      position: fixed;
+      inset: 0;
+      background: rgba(15, 23, 42, 0.86);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+      z-index: 999;
+      cursor: zoom-out;
+    }
+    .lightbox.open { display: flex; }
+    .lightbox img {
+      max-width: 96vw;
+      max-height: 92vh;
+      border-radius: 10px;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.5);
+      background: #ffffff;
+    }
+    .lightbox-tip {
+      position: fixed;
+      bottom: 16px;
+      left: 50%;
+      transform: translateX(-50%);
+      color: #e2e8f0;
+      font-size: 12.5px;
+      background: rgba(15, 23, 42, 0.72);
+      padding: 5px 12px;
+      border-radius: 999px;
+    }
+
+    @media (max-width: 960px) {
+      .layout { grid-template-columns: 1fr; }
+      .sidebar {
+        position: static;
+        height: auto;
+        border-right: none;
+        border-bottom: 1px solid var(--border);
+        padding: 16px 20px;
+      }
+      .toc-group { flex-direction: row; flex-wrap: wrap; gap: 4px; }
+      .toc-link.sub { display: none; }
+      .sidebar-foot { display: none; }
+      .main { padding: 20px 18px 60px; }
+      .hero { padding: 22px 20px; }
+      .card { padding: 20px 18px; }
+    }
+  </style>
+</head>
+<body>
+  <div class="layout">
+    <aside class="sidebar" aria-label="目录导航">
+      <div class="brand">
+        <div class="brand-title">Langfuse 使用指南</div>
+        <span class="brand-badge">最后更新 · 2026-12-31</span>
+      </div>
+      <nav class="toc-group" id="toc">
+        <a class="toc-link" href="#map">整体使用地图</a>
+        <a class="toc-link" href="#step1">第一步：harborstack 导入</a>
+        <a class="toc-link sub" href="#s1-1">1.1 转换路径</a>
+        <a class="toc-link sub" href="#s1-2">1.2 检查在线状态</a>
+        <a class="toc-link sub" href="#s1-3">1.3 执行导入命令</a>
+        <a class="toc-link sub" href="#s1-4">1.4 看懂输出标签</a>
+        <a class="toc-link" href="#step2">第二步：打开并登录</a>
+        <a class="toc-link" href="#step3">第三步：页面操作指南</a>
+        <a class="toc-link sub" href="#s3-1">3.1 Sessions 页面</a>
+        <a class="toc-link sub" href="#s3-2">3.2 Tracing 筛选与列开关</a>
+        <a class="toc-link sub" href="#s3-3">3.3 Trace 详情页</a>
+        <a class="toc-link sub" href="#s3-4">3.4 批次横向对比</a>
+        <a class="toc-link" href="#step4">第四步：高频排查场景</a>
+        <a class="toc-link sub" href="#sc1">场景 1：失败 / 超时</a>
+        <a class="toc-link sub" href="#sc2">场景 2：跑得特别慢</a>
+        <a class="toc-link sub" href="#sc3">场景 3：无思考条 / 空输出</a>
+        <a class="toc-link" href="#faq">第五步：常见问题 FAQ</a>
+      </nav>
+      <div class="sidebar-foot">
+        <a href="../index.html">← 返回主页</a><br />
+        离线可用 · 点击任意截图放大查看<br />
+        同步 Markdown：<a href="user_guide.md">user_guide.md</a>
+      </div>
+    </aside>
+
+    <main class="main">
+      <header class="hero">
+        <div class="hero-meta">
+          <span class="pill">更新日期：2026-12-31</span>
+          <span class="pill">适配 Langfuse v4.94+</span>
+          <span class="pill">覆盖 jiuwenswarm / dsh-minimal</span>
+        </div>
+        <h1>Langfuse 新手完全使用指南（从 <code>harborstack</code> 导入到轨迹排查）</h1>
+        <p>面向首次使用 Langfuse 查看 Agent 评测轨迹的同学，覆盖<strong>导入目录 → 打开页面 → 逐项点击查看 → 高频故障定位 → 常见问题</strong>的全流程。点击任意图例可放大查看。</p>
+      </header>
+
+      <section class="card" id="map">
+        <h2>整体使用地图</h2>
+        <div class="flow-wrap">
+          <svg viewBox="0 0 920 176" width="100%" role="img" aria-label="harborstack 到 Langfuse 使用流程图">
+            <defs>
+              <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="#64748b" />
+              </marker>
+            </defs>
+            <!-- Node A -->
+            <rect x="8" y="54" width="142" height="68" rx="10" fill="#eff6ff" stroke="#3b82f6" stroke-width="1.6" />
+            <text x="79" y="83" text-anchor="middle" font-size="13" font-weight="700" fill="#1e3a8a">Harbor 产出目录</text>
+            <text x="79" y="103" text-anchor="middle" font-size="11.5" fill="#475569">整批 Job / 单个 Trial</text>
+            <!-- Arrow A->B -->
+            <line x1="150" y1="88" x2="176" y2="88" stroke="#64748b" stroke-width="1.8" marker-end="url(#arrow)" />
+            <!-- Node B -->
+            <rect x="178" y="54" width="150" height="68" rx="10" fill="#f5f3ff" stroke="#7c3aed" stroke-width="1.6" />
+            <text x="253" y="83" text-anchor="middle" font-size="13" font-weight="700" fill="#4c1d95">WSL 执行命令</text>
+            <text x="253" y="103" text-anchor="middle" font-size="11.5" fill="#475569">harborstack display</text>
+            <!-- Arrow B->C -->
+            <line x1="328" y1="88" x2="354" y2="88" stroke="#64748b" stroke-width="1.8" marker-end="url(#arrow)" />
+            <!-- Node C -->
+            <rect x="356" y="54" width="148" height="68" rx="10" fill="#ecfdf5" stroke="#059669" stroke-width="1.6" />
+            <text x="430" y="83" text-anchor="middle" font-size="13" font-weight="700" fill="#065f46">生成 report.json</text>
+            <text x="430" y="103" text-anchor="middle" font-size="11.5" fill="#475569">上报本地 Langfuse</text>
+            <!-- Split C->D, C->E -->
+            <path d="M 504 76 L 522 76 L 522 44 L 538 44" fill="none" stroke="#64748b" stroke-width="1.8" marker-end="url(#arrow)" />
+            <path d="M 504 100 L 522 100 L 522 132 L 538 132" fill="none" stroke="#64748b" stroke-width="1.8" marker-end="url(#arrow)" />
+            <!-- Node D -->
+            <rect x="540" y="14" width="150" height="60" rx="10" fill="#fffbeb" stroke="#d97706" stroke-width="1.6" />
+            <text x="615" y="40" text-anchor="middle" font-size="13" font-weight="700" fill="#92400e">Sessions</text>
+            <text x="615" y="58" text-anchor="middle" font-size="11.5" fill="#475569">按任务查全过程</text>
+            <!-- Node E -->
+            <rect x="540" y="102" width="150" height="60" rx="10" fill="#fff1f2" stroke="#e11d48" stroke-width="1.6" />
+            <text x="615" y="128" text-anchor="middle" font-size="13" font-weight="700" fill="#9f1239">Tracing</text>
+            <text x="615" y="146" text-anchor="middle" font-size="11.5" fill="#475569">批量筛异常 / 慢任务</text>
+            <!-- Merge D,E->F -->
+            <path d="M 690 44 L 708 44 L 708 76 L 724 76" fill="none" stroke="#64748b" stroke-width="1.8" marker-end="url(#arrow)" />
+            <path d="M 690 132 L 708 132 L 708 100 L 724 100" fill="none" stroke="#64748b" stroke-width="1.8" marker-end="url(#arrow)" />
+            <!-- Node F -->
+            <rect x="726" y="42" width="186" height="92" rx="10" fill="#0f172a" stroke="#0f172a" stroke-width="1.6" />
+            <text x="819" y="70" text-anchor="middle" font-size="13" font-weight="700" fill="#f8fafc">Trace 详情页</text>
+            <text x="819" y="91" text-anchor="middle" font-size="11.5" fill="#93c5fd">Timeline 甘特图</text>
+            <text x="819" y="112" text-anchor="middle" font-size="11" fill="#cbd5e1">Preview / Metadata</text>
+            <text x="819" y="126" text-anchor="middle" font-size="11" fill="#cbd5e1">Scores / Log View</text>
+          </svg>
+        </div>
+      </section>
+
+      <section class="card" id="step1">
+        <h2>第一步：用 <code>harborstack</code> 导入目录</h2>
+
+        <h3 id="s1-1">1.1 先转换路径（Windows → WSL）</h3>
+        <ul>
+          <li>盘符 <code>C:\</code> 改为 <code>/mnt/c/</code></li>
+          <li>所有反斜杠 <code>\</code> 改为 <code>/</code></li>
+          <li>路径含中文或空格时用<strong>单引号 <code>'...'</code></strong> 包裹</li>
+          <li>如果是 <code>.tar</code> / <code>.tar.gz</code> 压缩包，先解压成普通文件夹</li>
+        </ul>
+        <p>示例：</p>
+        <ul>
+          <li>Windows：<code>C:\jiuwenswarm\result\multi-source-data-merger__4CF5WYc.tar\multi-source-data-merger__4CF5WYc</code></li>
+          <li>WSL：<code>'/mnt/c/jiuwenswarm/result/multi-source-data-merger__4CF5WYc.tar/multi-source-data-merger__4CF5WYc'</code></li>
+        </ul>
+
+        <h3 id="s1-2">1.2 进入 WSL 检查 Langfuse 是否在线</h3>
+        <p>在 PowerShell 中输入 <code>wsl</code> 进入 WSL，然后执行（<code>env -u ...</code> 用于临时清掉代理变量，避免访问本机 <code>127.0.0.1:3000</code> 被拦截）：</p>
+        <div class="code-wrap">
+          <button class="copy-btn" type="button">复制</button>
+          <pre><code>cd ~/harborstack
+env -u http_proxy -u https_proxy -u HTTP_PROXY -u HTTPS_PROXY NO_PROXY=127.0.0.1,localhost \
+  curl -sf http://127.0.0.1:3000/api/public/health</code></pre>
+        </div>
+        <p>看到 <code>{"status":"OK",...}</code> 即可继续下一步。</p>
+
+        <h3 id="s1-3">1.3 执行导入命令（整批目录 / 单个目录通用）</h3>
+        <p><code>harborstack display</code> 会自动识别目录结构：</p>
+        <div class="code-wrap">
+          <button class="copy-btn" type="button">复制</button>
+          <pre><code>cd ~/harborstack
+
+# 方式 A：导入整批 Job 目录（自动扫描并导入下面所有子用例）
+env -u http_proxy -u https_proxy -u HTTP_PROXY -u HTTPS_PROXY NO_PROXY=127.0.0.1,localhost \
+  .venv/bin/harborstack display '/mnt/c/jiuwenswarm/result/tb21-jiuwenswarm-volcano-16cases-run1.tar/tb21-jiuwenswarm-volcano-16cases-run1'
+
+# 方式 B：只导入单个 Trial 用例目录
+env -u http_proxy -u https_proxy -u HTTP_PROXY -u HTTPS_PROXY NO_PROXY=127.0.0.1,localhost \
+  .venv/bin/harborstack display '/mnt/c/jiuwenswarm/result/multi-source-data-merger__4CF5WYc.tar/multi-source-data-merger__4CF5WYc'</code></pre>
+        </div>
+        <p>常用可选参数：</p>
+        <ul>
+          <li><strong>先预演不上传</strong>（看目录能否识别、会导几条）：加 <code>--dry-run</code></li>
+          <li><strong>只导成功或失败用例</strong>：加 <code>--filter success</code> 或 <code>--filter failure</code></li>
+        </ul>
+
+        <h3 id="s1-4">1.4 看懂终端输出标签</h3>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr><th>标签</th><th>含义</th><th>需要处理吗？</th></tr>
+            </thead>
+            <tbody>
+              <tr><td><code>[ok  ]</code></td><td>成功导入该条轨迹（后面附带 <code>events</code> / <code>gen</code> / <code>span</code> 数量和总耗时 <code>root=...s</code>）</td><td>不用</td></tr>
+              <tr><td><code>[WARN]</code></td><td>该用例运行期间有异常，<strong>已正常导入</strong>并在 Langfuse 中标红 <code>ERROR</code></td><td>可去 Langfuse 排查原因</td></tr>
+              <tr><td><code>[skip]</code></td><td>Langfuse 中已存在同 ID 轨迹，自动幂等跳过，不会重复写入</td><td>不用</td></tr>
+              <tr><td><code>[miss]</code></td><td>目录既没有 <code>agent/trajectory.json</code>，也没有 <code>result.json</code> 的 <code>exception_info</code></td><td>检查原始运行目录</td></tr>
+              <tr><td><code>[ok  ] settle ...</code></td><td>已确认最后一条 Trace 在 Langfuse 中可查询，直接刷新浏览器即可</td><td>不用</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p>每次导入完成后，目标目录内会生成一个 <code>report.json</code>，记录所有用例的 <code>trace_id</code>、耗时、异常摘要以及 <code>scores</code> 回填 HTTP 状态。</p>
+      </section>
+
+      <section class="card" id="step2">
+        <h2>第二步：打开并登录 Langfuse（2 个必看避坑点）</h2>
+        <div class="callout important">
+          <div class="callout-title">⚠️ 一定要把终端打印的链接前半段替换成 <code>http://localhost:3000/project/terminal-bench-project/</code></div>
+          <ol>
+            <li><strong><code>127.0.0.1:3000</code> 和 <code>localhost:3000</code> 的 Cookie 不互通</strong>，用错域名会导致重新弹出登录页。</li>
+            <li>终端打印的路径默认带 <code>harborstack-project</code>（硬编码在 <code>../harborstack/src/harborstack/deploy/render.py</code> 第 26 行），当前本机实际运行的项目 ID 是 <strong><code>terminal-bench-project</code></strong>。</li>
+          </ol>
+        </div>
+        <div class="link-grid">
+          <a class="link-card" href="http://localhost:3000/project/terminal-bench-project/sessions" target="_blank" rel="noopener">
+            <strong>Sessions（推荐新手首选）</strong>
+            <span>http://localhost:3000/project/terminal-bench-project/sessions</span>
+          </a>
+          <a class="link-card" href="http://localhost:3000/project/terminal-bench-project/traces" target="_blank" rel="noopener">
+            <strong>Tracing（Traces 列表）</strong>
+            <span>http://localhost:3000/project/terminal-bench-project/traces</span>
+          </a>
+        </div>
+        <p>如需登录，请自己使用自己本地账号和密码请直接打开。</p>
+      </section>
+
+      <section class="card" id="step3">
+        <h2>第三步：Langfuse 页面怎么点、分别看什么</h2>
+
+        <h3 id="s3-1">3.1 <code>Sessions</code> 页面（按单次任务看全过程）</h3>
+        <p>进入左侧导航栏的 <strong><code>Sessions</code></strong>：</p>
+        <ol>
+          <li><strong>怎么找任务</strong>：在顶部搜索框输入任务名或 Trial ID（常见格式）：
+            <ul>
+              <li><code>jiuwenswarm</code> 正常轨迹：<code>&lt;task&gt;__&lt;id&gt;__agent</code>（如 <code>multi-source-data-merger__4CF5WYc__agent</code>）</li>
+              <li><code>dsh-minimal</code> 正常轨迹：<code>&lt;task&gt;__&lt;id&gt;__env</code>（如 <code>multi-source-data-merger__Vq6LUUu__env</code>）</li>
+              <li><strong>无轨迹兜底异常用例</strong>：直接就是 <code>&lt;trial_dir&gt;</code>（如 <code>financial-document-processor__eAQ8bHY</code>，<strong>不带</strong> <code>run_id:</code> 前缀）</li>
+            </ul>
+          </li>
+          <li><strong>点进 Session 后能看到什么</strong>：
+            <ul>
+              <li>列表展示属于该 Session 的全部 Trace（如果同一个用例用不同参数或不同版本 <code>harborstack</code> 导过两次，可以在这里上下对照对比）。</li>
+              <li>点击任意一条 Trace 卡片，或切换到顶部的 <strong><code>Timeline</code></strong> 视图，即可展开完整调用树。</li>
+            </ul>
+          </li>
+        </ol>
+
+        <h3 id="s3-2">3.2 <code>Tracing</code> 页面（批量筛选异常 / 慢任务）</h3>
+        <p>进入左侧导航栏的 <strong><code>Tracing</code></strong>，适合刚导完一批用例（如 16 个 case）后做全局体检：</p>
+
+        <figure>
+          <img src="guide_images/01_traces_list.png" alt="Tracing 列表页图例标注" />
+          <figcaption><span>Tracing 列表页图例标注</span><span>点击放大</span></figcaption>
+        </figure>
+        <div class="legend-box">
+          <strong>图例说明（对应图中 ①～④）</strong>
+          <ul>
+            <li><strong>① 左侧导航栏</strong>：切换 <strong><code>Tracing</code></strong>（单条 Trace 列表）与 <strong><code>Sessions</code></strong>（按任务聚合）。</li>
+            <li><strong>② 筛选区 <code>Filters</code></strong>：默认 <code>Is Root Obs = True</code> 只看顶层 Trial；可继续按 <code>Name</code>、<code>Status</code>（<code>Level</code>）、<code>Numeric Scores</code>（如 <code>reward</code>）筛选。</li>
+            <li><strong>③ 根 Span 名称列（<code>Name</code>）</strong>：直接显示 <code>trial [llm X% | tool.* Y% | overhead Z%]</code> 耗时占比摘要，不用点进去就能先判断瓶颈在哪。</li>
+            <li><strong>④ 列定制按钮（<code>Columns</code>）</strong>：点击可开关表格列（例如显示 <code>Status</code>、<code>Scores</code>、<code>Latency</code>、<code>Trace Tags</code> 等列；表格较宽时可向右横向滚动）。</li>
+          </ul>
+        </div>
+
+        <p><strong>表格核心列怎么读：</strong></p>
+        <ul>
+          <li><strong><code>Name</code></strong>：根 Span 标题。
+            <ul>
+              <li>正常有耗时轨迹：<code>trial [llm 64.9% | tool.bash 18.2% | interrupt.bash 10.1% | overhead 6.8%]</code>——<strong>不用点进去就能一眼看清时间花在哪</strong>。</li>
+              <li>无轨迹兜底异常：<code>trial [no trajectory · RuntimeError]</code>——表示连 <code>trajectory.json</code> 都没产出就挂了。</li>
+            </ul>
+          </li>
+          <li><strong><code>Latency</code></strong>：整条轨迹的挂钟总时长（如 <code>25.96s</code>、<code>21m59s</code>）。</li>
+          <li><strong><code>Status</code>（旧版 UI 名 <code>Level</code>）</strong>：出现红色 <strong><code>ERROR</code></strong> 徽章表示 <code>result.json</code> 中存在 <code>exception_info</code>。</li>
+          <li><strong><code>Scores</code></strong>：快速查看 <code>reward</code>（<code>1</code> 通过 / <code>0</code> 失败）和各项 <code>time_pct.*</code> 占比。</li>
+          <li><strong><code>Trace Tags</code></strong>：自动带上 <code>harbor</code>、Agent 名（如 <code>jiuwenswarm</code> / <code>dsh-minimal</code>）、模型名。</li>
+        </ul>
+
+        <p><strong>核心筛选项与隐藏列操作图例：</strong></p>
+        <figure>
+          <img src="guide_images/05_filters_and_columns_guide.png" alt="Tracing 筛选器与列开关操作图例" />
+          <figcaption><span>Tracing 筛选器与列开关操作图例（Langfuse v4.94 实拍）</span><span>点击放大</span></figcaption>
+        </figure>
+        <div class="legend-box">
+          <strong>图例说明（对应图中 ①～⑤）</strong>
+          <ul>
+            <li><strong>① <code>isRootObservation:true</code>（<code>Is Root Obs = True</code>）</strong>：只展示顶层 <code>trial</code> 根 Span，隐藏其下成百上千条 <code>llm</code> / <code>tool.*</code> 子节点，避免列表刷屏。</li>
+            <li><strong>② <code>Metadata</code> 筛选（按批次隔离）</strong>：展开后填入 <code>job_name = &lt;目录名&gt;</code>（例如 <code>deepswe-dsh-minimal-volcano-113cases-run2</code>）或 <code>run_id</code>，即可把同一次评测从历史记录中单独筛出。</li>
+            <li><strong>③ <code>Status</code> 筛选（旧版叫 <code>Level</code>）</strong>：取消勾选 <code>DEFAULT</code>，只留 <strong><code>ERROR</code></strong>，一键筛出所有 Trial 级超时/崩溃/安装失败用例。</li>
+            <li><strong>④ <code>Numeric Scores</code> 筛选</strong>：点击 <strong><code>+ Add condition</code></strong>，选择 <code>reward</code> <code>=</code> <code>0</code> 即可找出“没报错但没做对”的用例；也可以按 <code>time_pct.llm</code> / <code>time_pct.tool.bash</code> 筛慢任务。</li>
+            <li><strong>⑤ <code>Columns</code> 列开关（如 <code>16/80</code>）</strong>：<code>Scores</code>、<code>Trace Tags</code>、<code>Status</code> 等列默认可能未勾选或被滚动隐藏，点此按钮勾选即可在表格中显示。</li>
+          </ul>
+        </div>
+
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr><th>筛选项 / 列名</th><th>含义</th><th>推荐用法</th></tr>
+            </thead>
+            <tbody>
+              <tr><td><code>Is Root Obs = True</code></td><td>仅显示每个 Trial 的顶层根行</td><td>浏览整批评测时保持开启</td></tr>
+              <tr><td><code>Name</code></td><td>根 Span 耗时占比摘要或无轨迹异常标题</td><td>一眼锁定慢任务与无轨迹失败用例</td></tr>
+              <tr><td><code>Status</code> / <code>Level</code></td><td>Trial 级运行状态（<code>DEFAULT</code> / <code>ERROR</code>）</td><td>筛 <strong><code>ERROR</code></strong> 找超时/崩溃用例</td></tr>
+              <tr><td><code>Numeric Scores</code></td><td>数值型得分（<code>reward</code>、<code>time_pct.*</code>）</td><td>筛 <strong><code>reward = 0</code></strong> 找业务判分失败用例</td></tr>
+              <tr><td><code>Metadata</code></td><td>附加字段（<code>job_name</code>、<code>run_id</code>、<code>agent_version</code> 等）</td><td>筛 <strong><code>job_name</code></strong> 隔离某次整批实验</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <p><strong>推荐筛选组合：</strong></p>
+        <ul>
+          <li><strong>只看报错/超时用例</strong>：<code>Status</code>（<code>Level</code>）<code>=</code> <code>ERROR</code></li>
+          <li><strong>只看没做对的任务</strong>：<code>Numeric Scores (reward)</code> <code>=</code> <code>0</code></li>
+          <li><strong>只看某次评测批次</strong>：<code>Metadata (job_name)</code> <code>=</code> <code>&lt;Job 目录名&gt;</code></li>
+          <li><strong>按 Agent 或模型横向对比</strong>：<code>Trace Tags</code> 包含 <code>jiuwenswarm</code> 或 <code>dsh-minimal</code></li>
+        </ul>
+
+        <h3 id="s3-3">3.3 单条 Trace 详情页（最核心的分析界面）</h3>
+        <p>点开任意一条 Trace 后，界面分为<strong>顶部视图切换</strong>、<strong>左侧调用树/甘特图</strong>、<strong>右侧 4 个详情标签页</strong>。</p>
+
+        <h4>A. 顶部视图切换（右上 / 工具栏）</h4>
+        <ul>
+          <li><code>Tree</code>：传统树形层级列表（适合快速扫节点数量和层级）</li>
+          <li><strong><code>Timeline</code>（强烈推荐默认使用）</strong>：按真实时间轴画出的甘特图，哪一段慢、哪一段有空白间隙一目了然</li>
+          <li><code>Graph</code>：调用拓扑图</li>
+        </ul>
+
+        <h4>B. 左侧 <code>Timeline</code> 节点图例</h4>
+        <figure>
+          <img src="guide_images/timeline_legend.png" alt="Langfuse Timeline 甘特图与右侧面板视觉图例" />
+          <figcaption><span>Langfuse Timeline 甘特图与右侧面板视觉图例</span><span>点击放大</span></figcaption>
+        </figure>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr><th>节点名称 / 颜色</th><th>类型</th><th>含义</th></tr>
+            </thead>
+            <tbody>
+              <tr><td><code>trial [...]</code>（最顶层）</td><td>Root Span</td><td>整次 Trial 的总包裹区间，标题直接汇总各角色时间占比</td></tr>
+              <tr><td><code>llm</code>（紫色）</td><td>Generation</td><td>单轮 LLM 模型调用，标题旁显示总耗时、<strong><code>ttft</code></strong>（首包时间）、Token 数、模型名</td></tr>
+              <tr><td><code>reasoning</code>（蓝色子条）</td><td>Span</td><td>模型思考（Chain-of-Thought）子阶段（需轨迹包含思考起止时间戳才会画出）</td></tr>
+              <tr><td><code>interrupt.&lt;tool&gt;</code>（蓝色子条）</td><td>Span</td><td>权限审批中断等待时间（如 <code>interrupt.bash</code>），属于从 LLM 结束到审批恢复的跨 Trace 等待</td></tr>
+              <tr><td><code>tool.&lt;name&gt;</code>（蓝色子条）</td><td>Span</td><td>真实工具执行时间（如 <code>tool.bash</code>、<code>tool.read_file</code>、<code>tool.write_file</code>）</td></tr>
+              <tr><td><strong>条与条之间的空白缝隙</strong></td><td><code>overhead</code></td><td>未被 LLM / 工具 / 审批覆盖的空白时间（如容器启动、审批恢复后规则重检、框架回调阻塞）</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h4>C. 右侧 4 个标签页分别看什么</h4>
+        <figure>
+          <img src="guide_images/03_trace_root_scores.png" alt="Trace 详情页：Timeline 与根 Span Scores 图例标注" />
+          <figcaption><span>Trace 详情页：Timeline 与根 Span Scores 图例标注</span><span>点击放大</span></figcaption>
+        </figure>
+        <div class="legend-box">
+          <strong>图例说明（以 <code>multi-source-data-merger__4CF5WYc</code> 为例，对应图中 ①～④）</strong>
+          <ul>
+            <li><strong>① 顶层根 Span（<code>trial [...]</code>）</strong>：整条轨迹的蓝色包裹横条（总时长 <code>25.96s</code>）；点击它可在右侧查看全局指标。</li>
+            <li><strong>② 视图切换器</strong>：在 <code>Tree</code> / <strong><code>Timeline</code></strong> / <code>Graph</code> 之间切换（图中高亮 <code>Timeline</code>，可直观看到中间长达 <code>8.35s</code> 的空白 <code>overhead</code> 缝隙）。</li>
+            <li><strong>③ <code>Scores</code> 选项卡</strong>：切换到全部判分与耗时占比明细。</li>
+            <li><strong>④ 分数与 <code>Comment</code> 明细表</strong>：展示 <code>reward</code>（<code>1.00</code>）与各 <code>time_pct.*</code> 占比数值，最右侧 <code>Comment</code> 列出每类耗时的精确起止时间段（如 <code>+0.89s~+1.73s (0.84s)</code>）。</li>
+          </ul>
+        </div>
+
+        <figure>
+          <img src="guide_images/02_timeline_llm_metadata.png" alt="LLM 节点：Metadata 流式分相图例标注" />
+          <figcaption><span>LLM 节点：Metadata 流式分相图例标注</span><span>点击放大</span></figcaption>
+        </figure>
+        <div class="legend-box">
+          <strong>图例说明（点开任意紫色 <code>llm</code> 节点，对应图中 ①～④）</strong>
+          <ul>
+            <li><strong>① 视图切换</strong>：保持在 <code>Timeline</code> 可同时对照左侧条形长度与右侧元数据。</li>
+            <li><strong>② 左侧甘特图色块</strong>：紫色为 <code>llm</code> 生成耗时，缩进在其下的蓝色条依次为 <code>reasoning</code> / <code>interrupt.*</code> / <code>tool.*</code>。</li>
+            <li><strong>③ 模型摘要条</strong>：顶部一行直读本轮总耗时、<strong><code>ttft</code></strong>（首包等待）、Token 总数与模型名称。</li>
+            <li><strong>④ <code>Metadata → attributes.atif.llm_stream.phases</code></strong>：逐段拆解 <code>reasoning-delta</code>、<code>text-delta</code>、<code>tool-call-delta</code> 的起止时间、毫秒耗时与帧序号区间（下方紧接 <code>attributes.atif.reasoning</code> 思考原文）。</li>
+          </ul>
+        </div>
+
+        <h5>1. <code>Preview</code>（输入、输出、报错正文）</h5>
+        <ul>
+          <li>点 <strong><code>trial</code></strong> 根 Span：看整个任务的初始 Prompt（<code>Input</code>）、Agent 最终回复（<code>Output</code>）；若带异常，顶部会显示<strong>红色 <code>Status Message</code></strong>（如 <code>RuntimeError: Command timed out after 1200 seconds</code>），无轨迹兜底用例的 <code>Output</code> 还会直接展示完整 <code>Traceback</code>。</li>
+          <li>点 <strong><code>llm</code></strong>：看近似还原的本轮输入上下文（<code>Input</code>）与助手正文输出（<code>Output</code>）。</li>
+          <li>点 <strong><code>tool.&lt;name&gt;</code></strong>：看工具入参（<code>Input</code>，如 <code>bash</code> 的 <code>command</code>、<code>read_file</code> 的 <code>file_path</code>）与工具返回结果（<code>Output</code>，如标准输出、退出码、报错）。</li>
+          <li>点 <strong><code>interrupt.&lt;tool&gt;</code></strong>：看触发审批的问题/命令（<code>Input</code>）以及审批回执（<code>Output</code>，含 <code>approved</code>、<code>auto_confirm</code>、<code>feedback</code>）。</li>
+        </ul>
+
+        <h5>2. <code>Metadata</code>（排查核心数据全在这里）</h5>
+        <figure>
+          <img src="guide_images/06_root_metadata_new_fields.png" alt="Root Span Metadata 新字段图例标注" />
+          <figcaption><span>Root Span Metadata 新字段图例标注（multi-source-data-merger__5MsA22B）</span><span>点击放大</span></figcaption>
+        </figure>
+        <div class="legend-box">
+          <strong>图例说明（以新版 <code>dsh-minimal</code> 用例 <code>multi-source-data-merger__5MsA22B</code> 为例，对应图中 ①～④）</strong>
+          <ul>
+            <li><strong>① 左侧 <code>Timeline</code></strong>：新版 <code>dsh-minimal</code> 已能完整画出紫色 <code>llm</code>、蓝色 <code>reasoning</code> 子条与 <code>tool.bash</code>。</li>
+            <li><strong>② <code>timing_summary</code></strong>：可读的逐类耗时占比、调用次数及每段精确起止偏移。</li>
+            <li><strong>③ 全局步数与 Token 水位</strong>：<code>total_steps</code>、<code>total_cached_tokens</code>、<code>total_completion_tokens</code>、<code>total_prompt_tokens</code>（累计消耗），以及 <strong><code>peak_context_tokens</code></strong>（单轮最大 <code>prompt_tokens</code> 峰值，用来判断是否逼近上下文窗口上限）。</li>
+            <li><strong>④ 新增诊断元数据</strong>：<code>llm_retry_count</code>（正常为 <code>0</code>）、<code>finish_reason</code>（如 <code>completed</code>）、<code>agent_version</code>（Agent/SDK 版本，如 <code>deepseek-harness-sdk</code> 的 <code>0.3.0rc2</code>）。</li>
+          </ul>
+        </div>
+
+        <figure>
+          <img src="guide_images/07_dsh_llm_and_tool_error.png" alt="新版 dsh-minimal 思考条与工具报错 Metadata 图例标注" />
+          <figcaption><span>新版 dsh-minimal 思考条与工具报错 Metadata 图例标注（chess-best-move__KWYvCLC）</span><span>点击放大</span></figcaption>
+        </figure>
+        <div class="legend-box">
+          <strong>图例说明（以 <code>chess-best-move__KWYvCLC</code> 的 <code>tool.read_image</code> 报错为例，对应图中 ①～④）</strong>
+          <ul>
+            <li><strong>① 首轮 <code>llm</code> + <code>reasoning</code> 子条（<code>83ms</code>）</strong>：新版 <code>dsh-minimal</code> 可直接在 Timeline 中查看每轮思考耗时。</li>
+            <li><strong>② 选中的报错工具 <code>tool.read_image</code>（<code>15ms</code>）</strong>：单步工具失败<strong>不会</strong>把整条 Trace 标红（<code>Status</code> 仍为 <code>DEFAULT</code>）。</li>
+            <li><strong>③ <code>attributes.atif.tool_error</code></strong>：独立展示结构化错误对象（如 <code>ImageInputError</code> / <code>MODEL_DOES_NOT_SUPPORT_IMAGES</code>）。</li>
+            <li><strong>④ <code>attributes.atif.tool_is_error</code></strong>：布尔标记 <code>true</code>；且并行工具中即使某个调用输出为空，也<strong>不会再串入兄弟工具的输出</strong>。</li>
+          </ul>
+        </div>
+
+        <ul>
+          <li>点 <strong><code>trial</code></strong> 根 Span：
+            <ul>
+              <li><strong><code>timing_summary</code></strong>：多行可读文本，列出每一类耗时占比、总秒数、调用次数以及<strong>精确到秒的时间段</strong>（例如 <code>+3.61s~+4.61s (1.00s)</code>）。</li>
+              <li><strong><code>timing_breakdown</code></strong>：同上信息的结构化 JSON（含 <code>by_role</code>、<code>categories</code>、<code>sub_categories</code>、<code>segments</code>）。</li>
+              <li><strong><code>total_prompt_tokens</code> / <code>total_completion_tokens</code> / <code>total_cached_tokens</code> / <code>total_steps</code></strong>：全局累计 Token 与步数汇总。</li>
+              <li><strong><code>peak_context_tokens</code></strong>：单次 LLM 调用中 <code>prompt_tokens</code> 的<strong>最大值</strong>（区别于累计的 <code>total_prompt_tokens</code>）。</li>
+              <li><strong><code>agent_version</code></strong>：Agent 或其底层 SDK 版本（如 <code>dsh-minimal</code> 下为 <code>deepseek-harness-sdk</code> 版本 <code>0.3.0rc2</code>）。</li>
+              <li><strong><code>finish_reason</code></strong>：运行结束原因（<code>completed</code> / <code>error</code> / <code>max-tokens</code>；运行中途快照未结束时为空）。</li>
+              <li><strong><code>llm_retry_count</code></strong>：整个任务期间的 LLM 重试次数（无重试时保留整数 <code>0</code>）。</li>
+              <li><strong><code>lifecycle_phases</code></strong>（无轨迹兜底用例独有）：<code>environment_setup</code>、<code>agent_setup</code> 等阶段各自的精确起止时间。</li>
+              <li><strong><code>attributes.error.type</code> / <code>attributes.atif.error_source</code></strong>：异常类型及来源（<code>harbor_result</code>，代表 Trial 级异常而非单次 API 故障）。</li>
+            </ul>
+          </li>
+          <li>点 <strong><code>llm</code></strong> 节点：
+            <ul>
+              <li><strong><code>attributes.atif.reasoning_effort</code></strong>：模型思考档位（如 <code>max</code> / <code>high</code>）。</li>
+              <li><strong><code>attributes.atif.llm_stream</code></strong>：流式分相明细，含 <code>ttft_ms</code>（首包耗时，已修正为首个有效内容块起点）、<code>frame_count</code>、<code>stream_duration_ms</code>，以及 <code>phases</code> 数组（按顺序记录 <code>reasoning-delta</code>、<code>text-delta</code>、<code>tool-call-delta</code> 各自耗时和帧序号区间）。</li>
+              <li><strong><code>attributes.atif.reasoning</code></strong>：模型本轮完整的思考文本（即使 Timeline 没画 <code>reasoning</code> 子条，只要轨迹里有 <code>reasoning_content</code>，这里也能读到原文）。</li>
+              <li><strong><code>attributes.atif.timing_source</code></strong>：耗时来源标注（例如 <code>measured:step.extra.llm_start_end</code> 表示来自实测时间戳）。</li>
+            </ul>
+          </li>
+          <li>点 <strong><code>tool.&lt;name&gt;</code></strong> 节点：
+            <ul>
+              <li><strong><code>attributes.atif.tool_is_error</code> / <code>attributes.atif.tool_error</code></strong>：记录单次工具调用失败标记与结构化错误对象（不污染 <code>Preview → Output</code>，也不把整条 Trace 标为 <code>ERROR</code>）。</li>
+              <li>同一步包含多个并行工具调用时，某工具若返回空输出，Langfuse 中也会如实保持空串，<strong>不会再误显示同一步兄弟工具的输出</strong>。</li>
+            </ul>
+          </li>
+        </ul>
+
+        <h5>3. <code>Scores</code>（判分与耗时占比明细）</h5>
+        <ul>
+          <li><strong><code>reward</code></strong>：任务最终得分（<code>1</code> 通过，<code>0</code> 失败）。</li>
+          <li><strong><code>time_pct.llm</code> / <code>time_pct.tool</code> / <code>time_pct.interrupt</code> / <code>time_pct.overhead</code></strong>：四大角色占总时长的百分比。</li>
+          <li><strong><code>time_pct.tool.&lt;name&gt;</code> / <code>time_pct.interrupt.&lt;name&gt;</code></strong>：细分到具体工具和中断的占比。</li>
+          <li><strong><code>time_pct.reasoning</code></strong>：思考占总时长百分比（其 <code>Comment</code> 里同时标注了<strong>占 <code>llm</code> 的百分比</strong>）。</li>
+          <li>每条 <code>time_pct.*</code> 的 <strong><code>Comment</code></strong> 列都附带了精确起止时间段列表（如 <code>19.90s / 31.26s (5段): +1.00s~+3.20s ...</code>）。</li>
+        </ul>
+
+        <h5>4. <code>Log View</code></h5>
+        <p>按时间先后顺序把 Trace 内的所有 Span 与根事件（如 <code>phase.agent_setup.started_at</code>、<code>exception.occurred</code>）平铺成日志列表，适合精确对齐某个时刻发生了什么。</p>
+
+        <h3 id="s3-4">3.4 批次维度横向对比</h3>
+        <p>在 <code>Tracing</code> 或 <code>Scores</code> 页面中：</p>
+        <ul>
+          <li>同一次 Job 导入的所有 Trial 会共享同一个 <strong><code>langfuse.experiment.id</code></strong>（等于 Job 目录名，如 <code>tb21-jiuwenswarm-volcano-16cases-run1</code>）。</li>
+          <li>配合 <strong><code>time_pct.llm</code></strong>、<strong><code>time_pct.tool.bash</code></strong>、<strong><code>time_pct.overhead</code></strong> 等 NUMERIC 分数，可以快速横向找出整批评测里“谁最慢、谁都在等工具、谁都在等模型”。</li>
+        </ul>
+      </section>
+
+      <section class="card" id="step4">
+        <h2>第四步：3 个高频实战排查场景（30 秒定位）</h2>
+
+        <h3 id="sc1">场景 1：任务失败 / 超时了，怎么查原因？</h3>
+        <p>1. 先分清 4 类极易混淆的“报错/失败”概念：</p>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr><th>状态 / 标记</th><th>真实含义</th><th>在哪筛选 / 查看</th></tr>
+            </thead>
+            <tbody>
+              <tr><td><strong><code>Status</code>（<code>Level</code>）<code>= ERROR</code></strong></td><td><strong>Trial 级运行异常</strong>（安装失败、Agent/Verifier 超时、崩溃）</td><td><code>Filters → Status → ERROR</code></td></tr>
+              <tr><td><strong><code>reward = 0</code></strong></td><td>Agent 正常跑完无运行时异常，但 <strong>Verifier 测试未通过</strong>（例如 <code>deepswe</code> 批次中 <code>ERROR=0</code> 但 <code>reward=0</code> 有 8 条）</td><td><code>Filters → Numeric Scores → reward = 0</code></td></tr>
+              <tr><td><strong><code>Status = ERROR</code> 且 <code>reward = 1</code></strong></td><td>运行中途或收尾阶段触发异常，但超时/异常前已生成正确产物，Verifier 仍判通过</td><td>同时看 <code>Preview → Status Message</code> 与 <code>Scores → reward</code></td></tr>
+              <tr><td><strong><code>atif.tool_is_error = True</code></strong></td><td><strong>单步工具调用失败</strong>（如 <code>tool.read_image</code> 不支持图片输入），Agent 可自行恢复，<strong>不会</strong>把整条 Trace 标红</td><td>点开对应 <code>tool.*</code> → <code>Metadata</code></td></tr>
+            </tbody>
+          </table>
+        </div>
+        <ol start="2">
+          <li>打开 <code>Tracing</code> 页面，按 <strong><code>Status = ERROR</code></strong>（看运行异常）或 <strong><code>Numeric Scores: reward = 0</code></strong>（看做错的任务）过滤。</li>
+          <li><strong>情况 A — 有轨迹（名称是 <code>trial [llm ...]</code>）</strong>：点开后先看顶部红色 <code>Status Message</code>，再切到 <code>Timeline</code> 拉到最右边，点开最后一个红色 <code>llm</code> 节点和它之前的 <code>tool.*</code> 节点，即可看到超时前卡在哪条命令或哪次模型请求上。</li>
+          <li><strong>情况 B — 无轨迹（名称是 <code>trial [no trajectory · RuntimeError]</code>）</strong>：说明还没进入任务执行就崩了。点开根 Span → 在 <strong><code>Preview → Output</code></strong> 里直接看 <code>Traceback</code> 定位代码行 → 在 <strong><code>Metadata → lifecycle_phases</code></strong> 或 <strong><code>Log View</code></strong> 里看是 <code>environment_setup</code> 还是 <code>agent_setup</code> 阶段超时（例如 <code>financial-document-processor__eAQ8bHY</code> 的 <code>21m59s</code> 全部耗在 <code>agent_setup</code> 安装阶段）。</li>
+        </ol>
+
+        <figure>
+          <img src="guide_images/04_trace_error_fallback.png" alt="无轨迹异常兜底 Trace 图例标注" />
+          <figcaption><span>无轨迹异常兜底 Trace 图例标注（financial-document-processor__eAQ8bHY）</span><span>点击放大</span></figcaption>
+        </figure>
+        <div class="legend-box">
+          <strong>图例说明（以 <code>financial-document-processor__eAQ8bHY</code> 为例，对应图中 ①～④）</strong>
+          <ul>
+            <li><strong>① 无轨迹兜底标题</strong>：<code>trial [no trajectory · RuntimeError]</code> 并附带红色 <code>Error</code> 徽章，表示本用例无 <code>trajectory.json</code> 但已从 <code>result.json</code> 自动兜底上报。</li>
+            <li><strong>② 红色 <code>Error</code> 状态消息栏</strong>：直接展示异常摘要（<code>RuntimeError: Command timed out after 1200 seconds</code>）。</li>
+            <li><strong>③ 挂钟总耗时 <code>21m 59s</code></strong>：取自 <code>result.json</code> 的 <code>started_at</code> → <code>finished_at</code>（具体各阶段占比可切到 <code>Metadata → lifecycle_phases</code> 查看）。</li>
+            <li><strong>④ <code>Preview → Output</code> 完整堆栈</strong>：自动拼接原始 <code>exception_traceback</code>（保留末尾 4000 字符），可直接定位超时代码行。</li>
+          </ul>
+        </div>
+
+        <h3 id="sc2">场景 2：任务跑得特别慢，瓶颈到底在哪？</h3>
+        <ol>
+          <li>先看根 Span 标题 <strong><code>trial [llm X% | tool.* Y% | interrupt.* Z% | overhead W%]</code></strong>，直接锁定占比最大的一项。</li>
+          <li>点开根 Span → <strong><code>Metadata → timing_summary</code></strong>（或 <strong><code>Scores</code></strong> 里的 <code>Comment</code>），记下耗时最长那一段的相对时间偏移（比如 <code>+2.20s~+8.19s</code>）。</li>
+          <li>切回 <strong><code>Timeline</code></strong>，对着顶部时间标尺找到这段位置：
+            <ul>
+              <li>如果紫色 <code>llm</code> 很长：点开它看 <code>Metadata → atif.llm_stream</code> 确认是 <code>ttft</code> 慢、<code>reasoning-delta</code> 长还是 <code>text-delta</code> 长。</li>
+              <li>如果蓝色 <code>tool.bash</code> 很长：点开看是不是跑了重计算命令或死循环。</li>
+              <li>如果是<strong>空白间隙（<code>overhead</code>）</strong>很长：对比间隙左右两个节点的 <code>Output</code> 和 <code>Input</code>，通常能直接定位启动耗时、审批后规则检查或框架阻塞。</li>
+            </ul>
+          </li>
+        </ol>
+
+        <h3 id="sc3">场景 3：为什么点开 <code>llm</code> 节点看不到 <code>reasoning</code> 子条，或者 <code>Output</code> 是空的？</h3>
+        <p>对照下表即可秒判原因（<strong>不是数据丢了</strong>）：</p>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr><th>现象</th><th>常见原因</th><th>去哪里看原文</th></tr>
+            </thead>
+            <tbody>
+              <tr><td><code>jiuwenswarm</code> 某几轮没有 <code>reasoning</code> 子条</td><td>模型启用了自适应思考，这几轮本身没产出思考帧</td><td>本轮确实无思考，正常现象</td></tr>
+              <tr><td><strong>新版 <code>dsh-minimal</code>（<code>semantics = explicit</code>）</strong></td><td>已完整支持 <code>reasoning</code> 子条、<code>time_pct.reasoning</code>、<code>llm_stream.phases</code> 与修正后的 <code>ttft_ms</code>（如 <code>iA3T6Dp</code>、<code>10cases-run5</code>、<code>deepswe</code>）；若某轮无 <code>reasoning</code> 子条，说明本轮未产出思考块</td><td>Timeline 直接可见，也可在 <code>Metadata → attributes.atif.llm_stream</code> / <code>reasoning</code> 查看</td></tr>
+              <tr><td><strong>旧版或未落盘显式时间的 <code>dsh-minimal</code>（<code>semantics = start</code>）</strong></td><td>旧 runner 未采集 <code>data.stream</code> 分相与显式起止时间，自动降级为推断窗口</td><td>点开 <code>llm</code> → <strong><code>Metadata → attributes.atif.reasoning</code></strong> 可看完整思考文本</td></tr>
+              <tr><td>某轮 <code>llm</code> 的 <code>Preview → Output</code> 为空</td><td>模型在这一轮只输出了思考+工具调用，<strong>没写自然语言正文</strong>（<code>step.message == ""</code>）</td><td>工具命令和返回结果在它的子节点 <strong><code>tool.*</code></strong> 的 <code>Input</code> / <code>Output</code> 里</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="card" id="faq">
+        <h2>第五步：新手常见问题 FAQ</h2>
+
+        <div class="faq-item">
+          <div class="faq-q">Q1：同一个目录不小心重复执行了导入命令，数据会变两份吗？</div>
+          <p class="faq-a">不会。<code>harborstack</code> 会根据 <code>run_id</code>、<code>task_id</code> 和目录名算出固定 <code>trace_id</code>，检测到已存在就会打印 <code>[skip]</code> 直接跳过。</p>
+        </div>
+
+        <div class="faq-item">
+          <div class="faq-q">Q2：我想删掉某条旧 Trace 重新导一遍，怎么操作？</div>
+          <p class="faq-a">在 Langfuse 页面打开该 Trace 并执行删除，<strong>等待 3～5 秒</strong>（Langfuse 底层 ClickHouse 是异步删除），然后再重新执行 <code>harborstack display</code> 即可。否则新写入的 Trace 可能被还没执行完的删除任务一并清掉。</p>
+        </div>
+
+        <div class="faq-item">
+          <div class="faq-q">Q3：导入整批 16 个用例时，终端最后显示 <code>状态 failed</code>，是不是导入失败了？</div>
+          <p class="faq-a">不是。只要这批里存在带 <code>[WARN] agent 异常</code> 的用例，<code>report.json</code> 的总状态就会标记为 <code>failed</code>。检查前面每行是不是 <code>[ok  ]</code> 以及最后是否打印了 <code>[ok  ] settle ... trace 已可查询</code>，只要是，所有轨迹都已经成功入库。</p>
+        </div>
+
+        <div class="faq-item">
+          <div class="faq-q">Q4：为什么 <code>report.json</code> 里无轨迹异常用例的 <code>scores</code> 是空的 <code>[]</code>？</div>
+          <p class="faq-a">这是刻意设计的：没有轨迹时无法做角色耗时拆解，跳过 <code>time_pct.*</code> 回填可以避免把安装超时误统计成 <code>overhead = 100.0%</code>。</p>
+        </div>
+
+        <div class="faq-item">
+          <div class="faq-q">Q5：可以在 <code>harborstack</code> 源码改动后不重跑评测，直接看到新的展示效果吗？</div>
+          <p class="faq-a">只要重新执行导入（若已存在则先删旧 Trace 等 3～5 秒），新的展示逻辑（如 <code>timing_summary</code>、无轨迹异常兜底、新透传 Metadata 等）就会立即生效。</p>
+        </div>
+
+        <div class="faq-item">
+          <div class="faq-q">Q6：为什么整批导入里有一部分用例没有 <code>reward</code> 和 <code>finish_reason</code>？</div>
+          <p class="faq-a">通常说明你导入的是<strong>运行中途的快照目录</strong>（这些用例在打包时仍在运行中，尚未产生 <code>result.json</code> 与 Verifier 判分）。等整批跑完后，删除旧 Trace 等 3～5 秒再重新导入即可补齐。</p>
+        </div>
+
+        <div class="faq-item">
+          <div class="faq-q">Q7：为什么某条 Trace 的 <code>Status</code> 显示红色 <code>ERROR</code>，但 <code>Scores → reward</code> 却是 <code>1</code>？</div>
+          <p class="faq-a">常见于 Agent 在超时或收尾异常前已经写出了正确的最终产物，Verifier 仍照常评测并给出了 <code>1.0</code>。两者分别反映“运行过程是否触发异常”与“最终产物是否通过测试”，并不矛盾。</p>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <div class="lightbox" id="lightbox" role="dialog" aria-modal="true" aria-label="图片放大预览">
+    <img id="lightbox-img" src="" alt="" />
+    <div class="lightbox-tip">点击任意处或按 Esc 关闭预览</div>
+  </div>
+
+  <script>
+    (function () {
+      // Copy buttons for code blocks
+      document.querySelectorAll('.code-wrap').forEach(function (wrap) {
+        var btn = wrap.querySelector('.copy-btn');
+        var code = wrap.querySelector('pre code');
+        if (!btn || !code) return;
+        btn.addEventListener('click', function () {
+          var text = code.innerText;
+          var done = function () {
+            btn.textContent = '已复制';
+            btn.classList.add('copied');
+            setTimeout(function () {
+              btn.textContent = '复制';
+              btn.classList.remove('copied');
+            }, 1600);
+          };
+          if (navigator.clipboard && navigator.clipboard.writeText) {
+            navigator.clipboard.writeText(text).then(done).catch(function () {
+              fallbackCopy(text);
+              done();
+            });
+          } else {
+            fallbackCopy(text);
+            done();
+          }
+        });
+      });
+
+      function fallbackCopy(text) {
+        var ta = document.createElement('textarea');
+        ta.value = text;
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand('copy');
+        document.body.removeChild(ta);
+      }
+
+      // Lightbox for screenshots
+      var lb = document.getElementById('lightbox');
+      var lbImg = document.getElementById('lightbox-img');
+      document.querySelectorAll('figure img').forEach(function (img) {
+        img.addEventListener('click', function () {
+          lbImg.src = img.src;
+          lbImg.alt = img.alt || '';
+          lb.classList.add('open');
+        });
+      });
+      var closeLb = function () {
+        lb.classList.remove('open');
+        lbImg.src = '';
+      };
+      lb.addEventListener('click', closeLb);
+      document.addEventListener('keydown', function (e) {
+        if (e.key === 'Escape' && lb.classList.contains('open')) closeLb();
+      });
+
+      // Active TOC highlight on scroll
+      var tocLinks = Array.from(document.querySelectorAll('#toc a'));
+      var targets = tocLinks
+        .map(function (a) {
+          var id = a.getAttribute('href').slice(1);
+          return { link: a, el: document.getElementById(id) };
+        })
+        .filter(function (item) { return item.el !== null; });
+
+      function updateActive() {
+        var y = window.scrollY + 90;
+        var current = targets[0];
+        for (var i = 0; i < targets.length; i++) {
+          if (targets[i].el.offsetTop <= y) current = targets[i];
+        }
+        tocLinks.forEach(function (a) { a.classList.remove('active'); });
+        if (current) current.link.classList.add('active');
+      }
+      window.addEventListener('scroll', updateActive, { passive: true });
+      updateActive();
+    })();
+  </script>
+</body>
+</html>

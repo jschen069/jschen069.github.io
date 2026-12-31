@@ -99,6 +99,28 @@
 
     <section class="card">
       <h2>最新笔记</h2>
+      <a class="latest" href="langfuse_user_guide/index.html">
+        <div class="kind">USER GUIDE / 实操手册</div>
+        <div class="t">Langfuse 新手完全使用指南（从 harborstack 导入到轨迹排查）</div>
+        <div class="d">面向 Agent 评测轨迹排查的图文实操手册：从 harborstack 一键导入目录、Tracing 筛选与列开关、Sessions / Timeline 耗时与 Token 剖析，到无轨迹异常兜底、DSH / jiuwenswarm 故障定位与高频 FAQ。</div>
+        <div class="badges">
+          <span>Langfuse v4.94+</span>
+          <span>harborstack</span>
+          <span>jiuwenswarm / dsh-minimal</span>
+          <span>5 步全流程 · 含 8 张标注图例</span>
+        </div>
+      </a>
+      <a class="latest" href="DFlash_与_DFlash2_详解.html">
+        <div class="kind">TECH NOTES / 技术长文</div>
+        <div class="t">DFlash 与 DFlash 2 深度解析：单步块扩散投机解码</div>
+        <div class="d">从 DDPM / LLaDA 演进脉络出发，结合论文与 model.py 源码剖析：为何能 1 步并行输出整块草稿、如何靠 Target 隐状态与逐层 KV 注入保住接受率、5 层特征与 KV Cache 拼接细节，以及 DFlash 2 的动态卷积与路径选择器。</div>
+        <div class="badges">
+          <span>DFlash 1 &amp; 2</span>
+          <span>arXiv:2602.06036</span>
+          <span>model.py 源码剖析</span>
+          <span>7 章 · 含交互组件与实测看板</span>
+        </div>
+      </a>
       <a class="latest" href="mamba_prefix_cache_ppt/index.html">
         <div class="kind">SLIDES / 技术分享</div>
         <div class="t">从纯 Transformer 到混合 Mamba：Prefix Cache 架构演进与底层技术</div>
@@ -136,6 +158,16 @@
       <div class="nav-head">📚 文档导航</div>
 
       <!-- 每篇技术博客一个 article.doc 块：标题 + 章节链接 -->
+      <article class="doc">
+        <a class="doc-title" href="langfuse_user_guide/index.html">Langfuse 新手完全使用指南（从 harborstack 导入到轨迹排查）</a>
+        <div class="doc-sub">实操手册 · 5 步全流程 · 含 8 张标注图例</div>
+      </article>
+
+      <article class="doc">
+        <a class="doc-title" href="DFlash_与_DFlash2_详解.html">DFlash 与 DFlash 2 深度解析：单步块扩散投机解码</a>
+        <div class="doc-sub">论文 + model.py 源码剖析 · 7 章 · 含交互组件</div>
+      </article>
+
       <article class="doc">
         <a class="doc-title" href="mamba_prefix_cache_ppt/index.html">从纯 Transformer 到混合 Mamba：Prefix Cache 架构演进与底层技术</a>
         <div class="doc-sub">技术分享幻灯片 · 12 页 · Qwen3.5-9B + vLLM V1</div>
